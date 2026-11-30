@@ -7,7 +7,10 @@
     connected: false, hookReady: false, error: "", observed: {},
     /** @type {{ key: string } | null} */ conversation: null,
     /** An unsent new chat; its model is chosen before it has a conversation. @type {{ tone: string | null } | null} */ newChat: null,
-    /** @type {string | null} */ conversationTone: null };
+    /** @type {string | null} */ conversationTone: null,
+    /** Set when the toolbar worker or the Copilot tab runs another build than this popup. */ outdated: "" };
+  /** Builds reported by the worker and the tab; undefined until asked, null if unanswered. @type {{ worker?: string | null, tab?: string | null }} */
+  const builds = {};
   /** @type {ConversationTones} */
   let conversationTones = {};
   /** Last allowances reported in any tab. @type {Usage | null} */
@@ -58,7 +61,7 @@
   function refreshObserved() {
     const observed = { ...tabObserved };
     if (usage && usage.quotaAt > (Number(observed.quotaAt) || 0)) {
-      observed.metering = usage.metering; observed.quotaAt = usage.quotaAt;
+      observed.metering = usage.metering; observed.meteringAt = usage.meteringAt; observed.quotaAt = usage.quotaAt;
     }
     state.observed = observed;
   }
@@ -67,7 +70,7 @@
     if ("usage" in settings) {
       const value = settings.usage;
       usage = value && typeof value === "object" && Number(value.quotaAt) > 0 && value.metering && typeof value.metering === "object"
-        ? { metering: value.metering, quotaAt: Number(value.quotaAt) } : null;
+        ? { metering: value.metering, quotaAt: Number(value.quotaAt), meteringAt: core.meteringTimes(value.meteringAt, value.metering, Number(value.quotaAt)) } : null;
     }
     refreshConversation();
     refreshObserved();
@@ -86,6 +89,26 @@
     state.loaded = true; render();
   }).catch(() => { state.error = "Could not load saved choices. Reopen this popup to retry."; render(); });
 
+  /**
+   * Chrome keeps running the worker and content scripts it loaded until the
+   * extension is reloaded, but reads this popup from disk each time it opens.
+   * After an update without a reload the popup can list a model the rest of the
+   * extension doesn't know, so the badge and requests stay on the old model.
+   */
+  function refreshOutdated() {
+    const worker = builds.worker !== undefined && builds.worker !== core.BUILD;
+    const tab = state.connected && builds.tab !== undefined && builds.tab !== core.BUILD;
+    state.outdated = worker ? "The extension was updated but is still running its old version, so the toolbar badge and model may be wrong. Reload it on the extensions page, then reload Copilot."
+      : tab ? "This Copilot tab is running an older version of the extension. Reload the tab to use the selected model." : "";
+  }
+  async function checkWorker() {
+    try {
+      const reply = await chrome.runtime.sendMessage({ type: "M365_EXTENDER_BUILD" });
+      builds.worker = typeof reply?.build === "string" ? reply.build : null;
+    } catch { builds.worker = null; }
+    refreshOutdated();
+    render();
+  }
   async function readTab() {
     try {
       // Reading tab IDs and messaging our own content script needs no tabs permission.
@@ -95,12 +118,15 @@
       tabObserved = snapshot.observed || {};
       state.conversation = typeof snapshot.conversation?.key === "string" ? { key: snapshot.conversation.key } : null;
       state.newChat = snapshot.newChat && typeof snapshot.newChat === "object" ? { tone: typeof snapshot.newChat.tone === "string" ? snapshot.newChat.tone : null } : null;
-    } catch { state.connected = false; state.hookReady = false; tabObserved = {}; state.conversation = null; state.newChat = null; }
+      builds.tab = typeof snapshot.build === "string" ? snapshot.build : null;
+    } catch { state.connected = false; state.hookReady = false; tabObserved = {}; state.conversation = null; state.newChat = null; delete builds.tab; }
+    refreshOutdated();
     refreshConversation();
     refreshObserved();
     render();
   }
   readTab();
+  checkWorker();
   // Popup only: stay current when a reply finishes while it remains open.
   setInterval(readTab, 1500);
   render();

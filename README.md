@@ -2,7 +2,7 @@
 
 A lightweight Chrome Manifest V3 extension for persistent model selection in [Microsoft 365 Copilot](https://copilot.cloud.microsoft).
 
-Every chat starts on **GPT-6 Sol**, the fixed default. Choose a different model for a chat in the Chrome toolbar popup and that chat stays on it from then on, in every tab and across browser restarts.
+Every chat starts on **GPT-6 Sol**, the fixed default. Choose a different model for a chat in the Chrome toolbar popup, or in Copilot's own model menu, and that chat stays on it from then on, in every tab and across browser restarts.
 
 The toolbar icon shows which model the current tab is using and turns orange, then red, as that model's remaining allowance runs low. The popup lists every model on one screen in a compact console style: click a row to switch the chat you're viewing. A status line shows which model the last request was sent via. It follows the system light/dark appearance, and connection details sit in an expandable drawer. Nothing is displayed over the Copilot page. See the [changelog](CHANGELOG.md) for what's new.
 
@@ -28,6 +28,10 @@ When updating, replace the extension files in the same folder, click **Reload** 
 <!-- models:end -->
 
 Model matching ignores case: Copilot's web client sends `Magic` for Auto, other clients `magic`, and the service accepts both.
+
+### Copilot's own model menu
+
+Copilot's model menu works too. The extension remembers the tone the menu put in each chat's last request, and when the menu changes to one of the models above, that model becomes the chat's model, exactly as if it was picked in the popup: the request uses it, the popup and badge show it, and later turns stay on it. Whichever was changed last, the popup or the menu, wins. A new chat with no popup choice takes the menu's model on its first message, except Auto, which is where Copilot's menu starts every new chat. The menu sends GPT-6 Sol as `Gpt_6_Sol_Chat`, which counts as GPT-6 Sol. Models the extension doesn't offer (Claude, for example) are ignored, and the chat keeps its model. Before this, the extension overrode the menu, so a chat set to GPT-6.1 Sol in the popup and GPT-6.2 Sol in the menu was sent, badged and charged as GPT-6.1 Sol.
 
 ### Work IQ
 
@@ -87,6 +91,8 @@ The toolbar badge shows the model a Copilot tab is using (see the **Badge** colu
 
 When the active model's lowest reported daily or weekly allowance is **20 or fewer**, the icon and badge turn **orange**; at **10 or fewer** they turn **red**. Popup counters use the same colours. Models with no reported allowance keep the normal colour.
 
+The popup's **# allowance** box has one row per model with its own budget (GPT-6.2 Sol and GPT-6.1 Sol), each with its daily and weekly messages left and the time Copilot last reported it (`at`); `›` marks the model the current chat uses. The two budgets are separate and both start at 40 a day and 75 a week, so they can show the same numbers. A reply can report only some budgets (on the included route, Copilot reports GPT-6.2 Sol's but not GPT-6.1 Sol's), so each row keeps its own time; a reading more than five minutes old is dimmed and its time turns amber.
+
 ## Privacy and permissions
 
 The only extension API permission is `storage`, with content scripts scoped to `https://copilot.cloud.microsoft/*`. There are no host permissions, third-party requests, analytics, credentials, remote scripts, or runtime dependencies. A background service worker only sets the toolbar badge, title and icon; it makes no network requests. `chrome.storage.local` holds per-conversation model choices and last readings keyed by hashed conversation IDs, plus the last reported allowances. The page hook parses chat frames locally, but forwards only allowlisted metadata, numeric quota values and the conversation ID; it does not forward or save prompts, replies, access tokens, full socket URLs, or account identifiers.
@@ -125,5 +131,7 @@ No upstream implementation has been incorporated.
 ## Troubleshooting startup errors
 
 If the badge or model switching doesn't work after updating, reload the extension at `chrome://extensions` and then reload every open Copilot tab: the page hook only attaches when the page loads.
+
+Chrome reads the popup from disk each time it opens, but keeps running the toolbar worker and the Copilot tab's scripts it loaded until the extension is reloaded. After updating files without a reload, the popup can list a model (such as GPT-6.2 Sol) that the rest of the extension doesn't know yet, so the badge and requests stay on the old model. Every bundle carries the same build id, and the popup shows a warning when the worker or the tab reports a different one (or none, as versions before this check do).
 
 The runtime scripts are self-contained, so there is no shared script that must load first. This removed the dependency implicated in an earlier reported `Cannot read properties of undefined (reading DEFAULT_TONE)` error; the exact cause in that installation was never confirmed. Startup tests run the packaged scripts without a global core. If you still see errors after updating, clear old errors on the extension's `chrome://extensions` card before sending one new message so stale errors are not confused with current ones, and disable any other model-picker extension while testing.

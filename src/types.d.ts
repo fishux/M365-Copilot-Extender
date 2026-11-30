@@ -41,6 +41,8 @@ interface CopilotMetadata {
 /** Readings for one conversation, as kept by the isolated script. */
 interface Observed {
   appliedTone?: string;
+  /** The tone Copilot's own model menu last sent in this conversation (lowercased). */
+  menuTone?: string;
   /** Whether the last request in this conversation used Work IQ. */
   workIQ?: boolean;
   result?: string;
@@ -56,7 +58,7 @@ interface Observed {
 type ConversationReadings = Record<string, Observed & { at: number }>;
 
 /** Last reported allowances, shared by every tab. */
-interface Usage { metering: Record<string, number>; quotaAt: number }
+interface Usage { metering: Record<string, number>; quotaAt: number; meteringAt: Record<string, number> }
 
 interface ConversationView {
   capacity: string;
@@ -74,9 +76,13 @@ interface ConversationView {
 interface Core {
   MODELS: readonly Model[];
   DEFAULT_TONE: string;
+  /** Build id shared by every bundle; "source" when unbundled. */
+  BUILD: string;
   newest<T extends { at?: number }>(entries: Record<string, T>): Record<string, T>;
   ALLOWANCE_LEVELS: Readonly<{ warn: number; critical: number }>;
   modelFor(tone: unknown): Model | undefined;
+  nativeModelFor(tone: unknown): Model | undefined;
+  safeMenuTone(value: unknown): string | null;
   connectionInfo(rawURL: string): ConnectionInfo | null;
   safeScenario(value: unknown): Scenario;
   safeConversationId(value: unknown): string | null;
@@ -87,9 +93,11 @@ interface Core {
   usesWorkIQ(request: unknown): boolean;
   requestFor(tone: unknown, workIQ?: boolean): { model: Model; tone: string } | null;
   parseRecords(data: unknown): any[];
-  rewrite<T>(data: T, tone: unknown, workIQ?: boolean): { data: T | string; tones: string[]; chats: number; workIQ: boolean };
+  rewrite<T>(data: T, tone: unknown | ((native: unknown) => unknown), workIQ?: boolean): { data: T | string; tones: string[]; chats: number; workIQ: boolean };
   parseMetering(raw: unknown): Record<string, number>;
   allowanceFor(tone: unknown, metering: Record<string, number> | undefined): { daily: number | null; weekly: number | null } | null;
+  allowanceAt(tone: unknown, meteringAt: Record<string, number> | undefined): number | null;
+  meteringTimes(raw: unknown, metering: Record<string, number>, fallback: number): Record<string, number>;
   readMetadata(frame: any): CopilotMetadata[];
   count(value: unknown): number | null;
   parseExpiry(value: unknown): string | null;
@@ -105,10 +113,12 @@ interface PopupState {
   connected: boolean;
   hookReady: boolean;
   error: string;
-  observed: Observed & { metering?: Record<string, number>; quotaAt?: number; scenario?: string };
+  observed: Observed & { metering?: Record<string, number>; meteringAt?: Record<string, number>; quotaAt?: number; scenario?: string };
   conversation: { key: string } | null;
   newChat: { tone: string | null } | null;
   conversationTone: string | null;
+  /** Warning when the worker or tab runs another build than the popup. */
+  outdated: string;
 }
 
 interface Panel {
@@ -116,5 +126,6 @@ interface Panel {
 }
 
 declare var M365ExtenderModels: Model[];
+declare var M365ExtenderBuild: string | undefined;
 declare var M365ExtenderCore: Core;
 declare var M365ExtenderPanel: Panel;

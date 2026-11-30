@@ -8,12 +8,23 @@
   const MODELS = Object.freeze(globalThis.M365ExtenderModels.map(model => Object.freeze({ ...model })));
   const DEFAULT_MODEL = MODELS.find(model => model.default) || MODELS[0];
   const DEFAULT_TONE = DEFAULT_MODEL.tone;
+  // Build id shared by every bundle ("source" when run unbundled, as in tests).
+  const BUILD = typeof globalThis.M365ExtenderBuild === "string" ? globalThis.M365ExtenderBuild : "source";
   // Saved per-chat selections and readings beyond this many (oldest first) are dropped.
   const MAX_SAVED_CONVERSATIONS = 2000;
   // Tones match case-insensitively: Copilot's web client sends "Magic" while
   // other clients send "magic", and both are accepted by the service.
   /** @param {unknown} tone @returns {Model | undefined} */
   const modelFor = tone => typeof tone === "string" ? MODELS.find(model => model.tone.toLowerCase() === tone.toLowerCase()) : undefined;
+  /**
+   * The model Copilot's own menu asked for: its tone, or a Work IQ tone such as
+   * Gpt_6_Sol_Chat, which the menu sends for GPT-6 Sol.
+   * @param {unknown} tone @returns {Model | undefined}
+   */
+  const nativeModelFor = tone => modelFor(tone) || (typeof tone === "string"
+    ? MODELS.find(model => model.workIQTone?.toLowerCase() === tone.toLowerCase()) : undefined);
+  // A tone as Copilot's menu sent it, kept only to notice the menu changing.
+  const safeMenuTone = value => typeof value === "string" && /^[A-Za-z0-9_]{1,64}$/.test(value) ? value.toLowerCase() : null;
   const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
   const count = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
   // Work IQ connections carry the plain "officeweb" scenario instead of a paid/included one.
@@ -127,7 +138,8 @@
   // Parses once and reports how many chat records were seen, so callers need
   // not re-parse a (possibly large) prompt payload to detect chat requests.
   // `tones` lists the model applied to each rewritten record; `workIQ` is true
-  // when any chat record was a Work IQ request.
+  // when any chat record was a Work IQ request. `tone` may be a function of the
+  // tone Copilot's own menu put in the record.
   function rewrite(data, tone, workIQ = false) {
     const tones = [];
     let chats = 0, work = false;
@@ -139,11 +151,11 @@
         chats++;
         const isWorkIQ = workIQ || usesWorkIQ(frame.arguments[0]);
         work ||= isWorkIQ;
-        const request = requestFor(tone, isWorkIQ);
+        const current = frame.arguments[0].tone;
+        const request = requestFor(typeof tone === "function" ? tone(current) : tone, isWorkIQ);
         if (!request) return part;
         tones.push(request.model.tone);
         // Leave an equivalent tone byte-identical, whatever its casing.
-        const current = frame.arguments[0].tone;
         if (typeof current === "string" && current.toLowerCase() === request.tone.toLowerCase()) return part;
         frame.arguments[0].tone = request.tone;
         return JSON.stringify(frame);
@@ -164,20 +176,48 @@
     return metering;
   }
 
-  function allowanceFor(tone, metering) {
+  /**
+   * A model's daily and weekly entries in a map keyed by metering key: the
+   * allowances themselves, or when each was last reported.
+   * GPT-6.1 Sol's and GPT-6.2 Sol's keys are documented. Other model-specific
+   * prefixes are only recognized if the server actually supplies them; they are
+   * never invented. No totals or reset schedules are inferred from a budget name.
+   */
+  function budgetEntries(tone, record) {
     const model = modelFor(tone);
     if (!model?.budgetPrefix) return null;
-    // GPT61Sol keys are documented. Other model-specific prefixes are only
-    // recognized if the server actually supplies them; they are never invented.
-    // No totals or reset schedules are inferred from a budget name.
     const normalize = key => key.replaceAll("_", "").toLowerCase();
-    const entries = Object.entries(metering || {});
+    const entries = Object.entries(record || {});
     const read = suffix => {
       const entry = entries.find(([key]) => normalize(key) === normalize(model.budgetPrefix + suffix));
       return entry ? count(entry[1]) : null;
     };
     const daily = read("Daily"), weekly = read("Weekly");
     return daily === null && weekly === null ? null : { daily, weekly };
+  }
+
+  const allowanceFor = (tone, metering) => budgetEntries(tone, metering);
+
+  /** When a model's allowance was last reported (ms), or null if unknown. */
+  function allowanceAt(tone, meteringAt) {
+    const times = budgetEntries(tone, meteringAt);
+    const known = times ? [times.daily, times.weekly].filter(time => time !== null) : [];
+    return known.length ? Math.max(...known) : null;
+  }
+
+  /**
+   * When each metering key was last reported. Saved data from before per-key
+   * times uses the one reading time it had.
+   * @param {unknown} raw @param {Record<string, number>} metering @param {number} fallback
+   */
+  function meteringTimes(raw, metering, fallback) {
+    const times = {};
+    const known = /** @type {Record<string, unknown>} */ (isRecord(raw) ? raw : {});
+    for (const key of Object.keys(metering)) {
+      const time = count(known[key]);
+      times[key] = time && time <= fallback ? time : fallback;
+    }
+    return times;
   }
 
   /** Lowest reported allowance for a model, or null when none is known. */
@@ -217,8 +257,8 @@
     });
   }
 
-  globalThis.M365ExtenderCore = Object.freeze({ MODELS, DEFAULT_TONE, newest, modelFor, connectionInfo, safeScenario,
+  globalThis.M365ExtenderCore = Object.freeze({ MODELS, DEFAULT_TONE, BUILD, newest, modelFor, nativeModelFor, safeMenuTone, connectionInfo, safeScenario,
     safeConversationId, conversationFromPath, ALLOWANCE_LEVELS, allowanceLevel, lowestAllowance,
-    isChat, usesWorkIQ, requestFor, parseRecords, rewrite, parseMetering, allowanceFor, readMetadata, count, parseExpiry, conversationView,
+    isChat, usesWorkIQ, requestFor, parseRecords, rewrite, parseMetering, allowanceFor, allowanceAt, meteringTimes, readMetadata, count, parseExpiry, conversationView,
     allowedOrigins: Object.freeze(allowedOrigins), allowedResults: Object.freeze([...allowedResults, "Other"]) });
 })();

@@ -4,8 +4,11 @@ All notable changes to M365 Copilot Extender. Versions match `extension/manifest
 
 ## Unreleased
 
-- **GPT-6.2 Sol.** Added `Gpt_62_Sol_Reasoning`, toolbar badge `6.2S`, with a usage counter from its `GPT62SolQuery*` budget.
+- **GPT-6.2 Sol.** Added `Gpt_62_Sol_Reasoning`, toolbar badge `6.2S`, with a usage counter from its `GPT62SolQuery*` budget. Upstream live probes (28 Nov 2026) confirm this budget is separate from GPT-6.1 Sol's; both are 40 a day and 75 a week.
 - **Shorter model list.** GPT-5.6, GPT-5.5 and GPT-6 Think deeper are no longer offered. A chat saved on one of them now uses the default, GPT-6 Sol. The list is GPT-6.2 Sol, GPT-6.1 Sol, GPT-6 Sol and Auto. GPT-6.2 Astra is left out for now: it is billed to Copilot credits.
+- **Copilot's own model menu is followed.** Changing the model in Copilot's menu now switches the chat to it, as picking it in the popup does: the request, popup, badge and later turns follow. Before, the extension overrode the menu with the chat's saved model, so a chat set to GPT-6.1 Sol in the popup kept the `6.1S` badge and was sent, and charged, as GPT-6.1 Sol after GPT-6.2 Sol was picked in the menu. A new chat with no popup choice takes the menu's model on its first message (Auto, the menu's starting point, keeps the GPT-6 Sol default).
+- **Each model's allowance on its own row, with its own time.** The popup's allowance box lists GPT-6.2 Sol and GPT-6.1 Sol together, each with its daily and weekly count and the time Copilot last reported it, and marks the current chat's model. It used to show only the current chat's model under one shared "updated" time, so switching between the two made one counter look like it was shared, and a budget the last reply didn't report looked freshly updated.
+- **Outdated-extension warning.** After an update without reloading the extension, Chrome keeps running the old toolbar worker and page scripts while the popup is already new, so the badge stayed on the old model. The bundles now share a build id, and the popup warns when the worker or the Copilot tab runs another build. The open popup also re-sends the tab's badge.
 - **Consistent badges.** Version plus variant letter: `6.1` is now `6.1S`.
 - **Expiry warning.** A chat's server expiry is highlighted once less than a day remains.
 - Internal tidy-up with no behaviour change: the toolbar worker sets the badge through one function instead of three, and the popup and content script share one "keep the newest saved chats" helper.

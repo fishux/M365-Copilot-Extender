@@ -145,3 +145,18 @@ test('offers GPT-6.2 Sol, 6.1 Sol, 6 Sol and Auto only, and reads the GPT-6.2 bu
   assert.deepEqual(clone(core.allowanceFor('Gpt_62_Sol_Reasoning', metering)), { daily: 30, weekly: 9 });
   assert.equal(core.lowestAllowance('Gpt_62_Sol_Reasoning', metering), 9);
 });
+test('GPT-6.2 Sol and GPT-6.1 Sol read separate budgets from one map, ignoring the …Word keys', () => {
+  // Shape of a premium paid-scenario map (upstream hypotheses §66 F188, 28 Nov 2026).
+  const metering = core.parseMetering(Object.fromEntries(Object.entries({
+    GPT61SolQueryDaily: 38, GPT61SolQueryWeekly: 73, GPT61SolQueryDailyWord: 40, GPT61SolQueryWeeklyWord: 75,
+    GPT62SolQueryDaily: 37, GPT62SolQueryWeekly: 69, GPT62SolQueryDailyWord: 40, GPT62SolQueryWeeklyWord: 75,
+    ClaudeOpusQueryDaily: 39, DeepResearch: 5,
+  }).map(([key, value]) => [key, { remainingAllowance: value }])));
+  assert.deepEqual(clone(core.allowanceFor('Gpt_62_Sol_Reasoning', metering)), { daily: 37, weekly: 69 });
+  assert.deepEqual(clone(core.allowanceFor('Gpt_61_Sol_Reasoning', metering)), { daily: 38, weekly: 73 });
+  assert.equal(core.allowanceFor('Gpt_6_Sol_Reasoning', metering), null);
+  // An included-scenario map carries only GPT-6.2 Sol's keys: GPT-6.1 Sol stays unknown.
+  const included = core.parseMetering({ GPT62SolQueryDaily: { remainingAllowance: 39 }, GPT62SolQueryWeekly: { remainingAllowance: 71 }, DeepResearch: { remainingAllowance: 5 } });
+  assert.equal(core.allowanceFor('Gpt_61_Sol_Reasoning', included), null);
+  assert.deepEqual(clone(core.allowanceFor('Gpt_62_Sol_Reasoning', included)), { daily: 39, weekly: 71 });
+});

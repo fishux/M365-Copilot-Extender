@@ -64,9 +64,12 @@
     ]);
   }
 
-  chrome.runtime.onMessage.addListener((message, sender) => {
+  chrome.runtime.onMessage.addListener((message, sender, respond) => {
     const tabId = sender.tab?.id;
-    if (sender.id !== chrome.runtime.id || message?.type !== "M365_EXTENDER_TAB" || typeof tabId !== "number") return;
+    if (sender.id !== chrome.runtime.id) return;
+    // The popup asks which build this worker runs, to spot a worker left on old code.
+    if (message?.type === "M365_EXTENDER_BUILD" && !sender.tab) { respond({ build: core.BUILD }); return; }
+    if (message?.type !== "M365_EXTENDER_TAB" || typeof tabId !== "number") return;
     apply(badgeView(message.tone, core.count(message.remaining), message.workIQ === true), tabId).catch(() => { /* Tab closed. */ });
   });
   chrome.tabs.onUpdated.addListener((tabId, info) => {

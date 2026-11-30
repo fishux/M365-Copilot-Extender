@@ -3,9 +3,10 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const { load, settle, createStore, clone } = require('./harness.cjs');
 
-function popup(store, snapshot) {
+function popup(store, snapshot, workerReply = { build: 'source' }) {
   let callbacks, state;
-  const chrome = { ...store.chrome, tabs: { async query() { return [{ id: 7 }]; }, async sendMessage(id, message) {
+  const runtime = { ...store.chrome.runtime, async sendMessage(message) { assert.equal(message.type, 'M365_EXTENDER_BUILD'); return await workerReply; } };
+  const chrome = { ...store.chrome, runtime, tabs: { async query() { return [{ id: 7 }]; }, async sendMessage(id, message) {
     assert.equal(id, 7); assert.equal(message.type, 'M365_EXTENDER_SNAPSHOT'); return await snapshot;
   } } };
   const context = vm.createContext({ chrome, document: { getElementById() { return {}; } }, setInterval() {},
@@ -16,7 +17,7 @@ function popup(store, snapshot) {
   return { callbacks, chrome, state: () => state };
 }
 const KEY = 'a'.repeat(32);
-const inChat = { hookReady: true, observed: { scenario: 'OfficeWebPaidCopilot', metering: { GPT61SolQueryDaily: 6 }, quotaAt: 100 }, conversation: { key: KEY } };
+const inChat = { build: 'source', hookReady: true, observed: { scenario: 'OfficeWebPaidCopilot', metering: { GPT61SolQueryDaily: 6 }, quotaAt: 100 }, conversation: { key: KEY } };
 
 test('popup shows active-tab metadata and saves a model for the chat, not a default', async () => {
   const store = createStore({ selectedTone: 'Gpt_5_5_Reasoning', inPageEnabled: true });
@@ -51,4 +52,18 @@ test('popup shows saved allowances outside Copilot and prefers the newer reading
   // The tab's reading (quotaAt 100) is newer than the saved one.
   const onTab = popup(store, inChat); await settle();
   assert.equal(onTab.state().observed.metering.GPT61SolQueryDaily, 6);
+});
+test('popup warns when the toolbar worker or the Copilot tab runs another build', async () => {
+  const current = popup(createStore(), inChat); await settle();
+  assert.equal(current.state().outdated, '');
+  // An updated popup with a worker that wasn't reloaded (old workers don't answer).
+  const staleWorker = popup(createStore(), inChat, Promise.reject(new Error('No response'))); await settle();
+  assert.match(staleWorker.state().outdated, /Reload it on the extensions page, then reload Copilot/);
+  // The extension was reloaded but the tab still runs the old content script.
+  const { build, ...oldTab } = inChat;
+  const staleTab = popup(createStore(), oldTab); await settle();
+  assert.match(staleTab.state().outdated, /Reload the tab/);
+  // Away from Copilot only the worker matters.
+  const offTab = popup(createStore(), Promise.reject(new Error('No tab'))); await settle();
+  assert.equal(offTab.state().outdated, '');
 });

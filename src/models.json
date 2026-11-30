@@ -7,7 +7,7 @@
     "badge": "6.2S",
     "budgetPrefix": "GPT62SolQuery",
     "knownPaidCap": true,
-    "budgetEvidence": "Observed upstream (Nov 2026): GPT62SolQuery daily/weekly keys in paid-route metering and, on premium accounts, included-route metering; allowance sizes not yet documented"
+    "budgetEvidence": "Observed by upstream live probes (28 Nov 2026): 40/day and 75/week, its own budget separate from GPT-6.1 Sol's; each turn lowers both keys by 1 on every route, included scenario too, and both scenarios' maps report it"
   },
   {
     "tone": "Gpt_61_Sol_Reasoning",
@@ -17,7 +17,7 @@
     "badge": "6.1S",
     "budgetPrefix": "GPT61SolQuery",
     "knownPaidCap": true,
-    "budgetEvidence": "Observed by upstream live probes: 40/day and 75/week on the paid route; included-route turns carry no metering"
+    "budgetEvidence": "Observed by upstream live probes: 40/day and 75/week on the paid route; included-route turns neither spend it nor report it (28 Nov 2026)"
   },
   {
     "tone": "Gpt_6_Sol_Reasoning",

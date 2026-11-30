@@ -17,6 +17,15 @@
   // or null when the conversation uses the default. Absent means "not yet known".
   /** @type {Map<string, string | null>} */
   const conversationTones = new Map();
+  // The tone Copilot's own model menu last put in each conversation's requests
+  // (lowercased). A change means the menu was used, and the menu's model wins.
+  /** @type {Map<string, string | null>} */
+  const menuTones = new Map();
+  // New chats with no choice made in the popup: their first turn takes the menu's model.
+  /** @type {Set<string>} */
+  const menuDecides = new Set();
+  // Copilot's menu starts every new chat on Auto, so Auto there isn't a choice.
+  const MENU_DEFAULT = "magic";
   /** @type {string | null} */
   let selectedTone = null;
   let initialized = false;
@@ -64,13 +73,36 @@
     return (state.conversationId && conversationTones.get(state.conversationId)) || selectedTone;
   }
 
+  /**
+   * The tone to send, given the one Copilot's own menu put in the request. The
+   * chat's saved model is used unless the menu changed since the chat's last
+   * turn (or set a new chat's first turn); then the menu's model is used and
+   * reported, so it is saved for the chat as if it was picked in the popup.
+   * @param {SocketState} state
+   */
+  const chooser = state => native => {
+    const saved = toneFor(state), id = state.conversationId;
+    if (!id) return saved;
+    const menuTone = core.safeMenuTone(native);
+    const previous = menuTones.get(id);
+    menuTones.delete(id); menuTones.set(id, menuTone);
+    for (const old of menuTones.keys()) { if (menuTones.size <= 200) break; menuTones.delete(old); }
+    const model = core.nativeModelFor(native);
+    const changed = previous !== undefined ? previous !== menuTone : menuDecides.has(id) && menuTone !== MENU_DEFAULT;
+    menuDecides.delete(id);
+    if (!changed || !model || model.tone === saved) return saved;
+    conversationTones.set(id, model.tone);
+    emit("menu-choice", { ...tag(state), tone: model.tone });
+    return model.tone;
+  };
+
   function sendNow(socket, state, data) {
-    const rewritten = core.rewrite(data, toneFor(state), state.workIQ);
+    const rewritten = core.rewrite(data, chooser(state), state.workIQ);
     const result = nativeSend.call(socket, rewritten.data);
     if (rewritten.chats) emit("request", { ...tag(state), workIQ: rewritten.workIQ });
     if (rewritten.tones.length) {
       state.tone = rewritten.tones.at(-1) ?? null;
-      emit("applied", { ...tag(state), tone: state.tone, workIQ: rewritten.workIQ });
+      emit("applied", { ...tag(state), tone: state.tone, workIQ: rewritten.workIQ, menuTone: state.conversationId ? menuTones.get(state.conversationId) : null });
     }
     return result;
   }
@@ -111,6 +143,10 @@
       const id = core.safeConversationId(message.conversationId);
       if (!id || !(core.modelFor(message.tone) || message.tone === null)) return;
       conversationTones.set(id, core.modelFor(message.tone)?.tone ?? null);
+      if (message.menuDecides === true) menuDecides.add(id); else menuDecides.delete(id);
+      // The menu's last tone from an earlier page load, so a change made since is noticed.
+      const menuTone = core.safeMenuTone(message.menuTone);
+      if (menuTone && !menuTones.has(id)) menuTones.set(id, menuTone);
       flushReady();
     }
   });

@@ -22,7 +22,9 @@
 
   // Account-wide readings: allowances belong to the account, not a conversation.
   // Allowances are mirrored to storage so every tab shows the last reported value.
-  /** @type {{ metering?: Record<string, number>, quotaAt?: number, scenario?: string }} */
+  // quotaAt is the newest reading; meteringAt holds when each key was last reported,
+  // since a reply may carry only some budgets (an included-scenario map has no GPT-6.1 Sol keys).
+  /** @type {{ metering?: Record<string, number>, meteringAt?: Record<string, number>, quotaAt?: number, scenario?: string }} */
   const account = {};
   // Per-conversation readings, keyed by ConversationId, or "socket:<n>" when a
   // connection carries no conversation ID. Conversations are also saved under
@@ -102,7 +104,7 @@
 
   function saveUsage() {
     if (state.failed || !account.metering || !account.quotaAt) return;
-    chrome.storage.local.set({ usage: { metering: account.metering, quotaAt: account.quotaAt } }).catch(() => { /* Tab keeps its reading. */ });
+    chrome.storage.local.set({ usage: { metering: account.metering, meteringAt: account.meteringAt, quotaAt: account.quotaAt } }).catch(() => { /* Tab keeps its reading. */ });
   }
 
   // Conversation IDs are hashed before they touch storage or the popup, so
@@ -131,10 +133,22 @@
     if (!key && !state.failed) return;
     const saved = key && state.conversationTones[key]?.tone;
     const chosen = pendingChoice && newChatIds.has(id) ? pendingChoice.tone : null;
-    post({ kind: "conversation", conversationId: id, tone: saved || chosen || null });
+    // A new chat with no model picked in the popup takes the one picked in Copilot's own menu.
+    const menuDecides = newChatIds.has(id) && !saved && !pendingChoice;
+    const menuTone = slots.get(id)?.menuTone ?? (key ? state.readings[key]?.menuTone : undefined) ?? null;
+    post({ kind: "conversation", conversationId: id, tone: saved || chosen || null, menuDecides, menuTone });
   }
 
   const answerAll = () => { for (const id of keys.keys()) answerHook(id); };
+
+  /** Save a chat's model as the popup does: the default removes the entry. */
+  function saveTone(key, tone) {
+    const next = { ...state.conversationTones };
+    if (tone !== core.DEFAULT_TONE) next[key] = { tone, at: Date.now() };
+    else delete next[key];
+    state.conversationTones = core.newest(next);
+    chrome.storage.local.set({ conversationTones: state.conversationTones }).catch(() => { /* This tab keeps the choice for the session. */ });
+  }
 
   /** Save a new chat's pre-send choice under its conversation once the chat is sent. */
   function adoptPendingChoice(id) {
@@ -142,9 +156,7 @@
     if (!choice || !newChatIds.has(id)) return;
     pendingChoice = null;
     if (!key || !choice.tone || choice.tone === core.DEFAULT_TONE) return;
-    const tones = core.newest({ ...state.conversationTones, [key]: { tone: choice.tone, at: Date.now() } });
-    chrome.storage.local.set({ conversationTones: tones }).catch(() => { /* This tab keeps the choice for the session. */ });
-    state.conversationTones = tones;
+    saveTone(key, choice.tone);
   }
 
   function noteLocation() {
@@ -186,12 +198,13 @@
     // The newer of this tab's readings and the saved ones (possibly from another tab).
     const readings = saved && (saved.at || 0) >= (live?.at || 0) ? saved : live;
     const observed = { ...account, ...readings };
-    delete observed.at;
+    // Kept only to notice Copilot's menu changing; the popup has no use for it.
+    delete observed.at; delete observed.menuTone;
     const workIQ = workIQFor(name);
     if (workIQ === undefined) delete observed.workIQ; else observed.workIQ = workIQ;
     observed.warning = live?.warning || state.tabWarning;
     if (!observed.warning) delete observed.warning;
-    return { hookReady: state.hookReady, observed, conversation: key ? { key } : null,
+    return { build: core.BUILD, hookReady: state.hookReady, observed, conversation: key ? { key } : null,
       newChat: name ? null : { tone: pendingChoice?.tone || null } };
   }
 
@@ -237,10 +250,22 @@
       newChatIds.delete(name);
       const observed = slot(name);
       const workIQ = message.workIQ === true;
-      if (message.kind === "applied") { observed.appliedTone = core.modelFor(message.tone)?.tone; observed.workIQ = workIQ; touch(name); }
+      if (message.kind === "applied") {
+        observed.appliedTone = core.modelFor(message.tone)?.tone; observed.workIQ = workIQ;
+        const menuTone = core.safeMenuTone(message.menuTone);
+        if (menuTone) observed.menuTone = menuTone;
+        touch(name);
+      }
       else if (observed.workIQ !== workIQ) { observed.workIQ = workIQ; touch(name); }
       account.scenario = core.safeScenario(message.scenario);
       if (state.loaded) delete observed.warning;
+    } else if (message.kind === "menu-choice") {
+      // Copilot's own model menu was used in this chat: its model is now the chat's,
+      // so the popup, badge and later turns follow it.
+      const id = core.safeConversationId(message.conversationId), model = core.modelFor(message.tone);
+      const key = id ? keys.get(id) : undefined;
+      if (!key || !model) return;
+      saveTone(key, model.tone);
     } else if (message.kind === "warning" && warnings[message.code]) {
       const name = slotName(message);
       if (pendingSendWarnings.has(message.code)) { activeSlot = name; sentSlots.add(name); }
@@ -258,8 +283,10 @@
         if (message.metering && typeof message.metering === "object") {
           const metering = validMetering(message.metering);
           if (Object.keys(metering).length) {
+            const now = Date.now();
             account.metering = { ...account.metering, ...metering };
-            account.quotaAt = Date.now();
+            account.meteringAt = { ...account.meteringAt, ...Object.fromEntries(Object.keys(metering).map(key => [key, now])) };
+            account.quotaAt = now;
             saveUsage();
           }
         }
@@ -301,6 +328,8 @@
       const applied = core.modelFor(entry.appliedTone);
       if (applied) reading.appliedTone = applied.tone;
       if (typeof entry.workIQ === "boolean") reading.workIQ = entry.workIQ;
+      const menuTone = core.safeMenuTone(entry.menuTone);
+      if (menuTone) reading.menuTone = menuTone;
       if (core.allowedResults.includes(entry.result)) reading.result = entry.result;
       if (core.allowedOrigins.includes(entry.origin)) reading.origin = entry.origin;
       const used = core.count(entry.conversation?.used), limit = core.count(entry.conversation?.limit);
@@ -317,6 +346,7 @@
     // Keep this tab's reading if it is newer than what was saved.
     if (!quotaAt || quotaAt < (account.quotaAt || 0)) return;
     account.metering = validMetering(raw.metering);
+    account.meteringAt = core.meteringTimes(raw.meteringAt, account.metering, quotaAt);
     account.quotaAt = quotaAt;
   }
 
@@ -335,7 +365,12 @@
   });
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (sender.id !== chrome.runtime.id) return;
-    if (message?.type === "M365_EXTENDER_SNAPSHOT") respond(snapshot());
+    if (message?.type === "M365_EXTENDER_SNAPSHOT") {
+      respond(snapshot());
+      // The open popup polls this; re-sending keeps the toolbar badge in step
+      // even if the browser reset it after a navigation the tab missed.
+      publishTab(true);
+    }
     else if (message?.type === "M365_EXTENDER_NEW_CHAT_TONE") {
       // Only an unsent new chat can take a choice before it has a conversation.
       const ok = currentSlot() === null && (message.tone === null || !!core.modelFor(message.tone));
