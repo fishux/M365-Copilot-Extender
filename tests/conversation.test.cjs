@@ -132,9 +132,9 @@ test('the tab reports its effective model and lowest allowance for the toolbar',
   const socket = new env.main.WebSocket(at(A)); socket.send(chat()); await flush();
   reply(socket, { throttling: { metering: { GPT61SolQueryDaily: { remainingAllowance: 18 }, GPT61SolQueryWeekly: { remainingAllowance: 9 } } } });
   await flush();
-  assert.deepEqual(store.tabMessages.at(-1), { type: 'M365_EXTENDER_TAB', tone: 'Gpt_61_Sol_Reasoning', remaining: 9, workIQ: false });
+  assert.deepEqual(store.tabMessages.at(-1), { type: 'M365_EXTENDER_TAB', tone: 'Gpt_61_Sol_Reasoning', badge: '6.1S', label: 'GPT-6.1 Sol', remaining: 9, workIQ: false });
   await store.chrome.storage.local.set({ conversationTones: { [keyOf(A)]: { tone: 'Magic', at: 3 } } }); await flush();
-  assert.deepEqual(store.tabMessages.at(-1), { type: 'M365_EXTENDER_TAB', tone: 'Magic', remaining: null, workIQ: false });
+  assert.deepEqual(store.tabMessages.at(-1), { type: 'M365_EXTENDER_TAB', tone: 'Magic', badge: 'A', label: 'Auto', remaining: null, workIQ: false });
 });
 
 function popup(store, snapshot) {
@@ -178,4 +178,114 @@ test('popup cannot set a conversation model outside a known conversation', async
   const view = popup(store, { hookReady: true, observed: {}, conversation: null }); await settle();
   await view.callbacks.onConversationSelect('Gpt_62_Sol_Reasoning'); await settle();
   assert.equal(store.data.conversationTones, undefined);
+});
+
+test('a popup snapshot carries the build and re-sends the toolbar state', async () => {
+  const store = createStore({ conversationTones: { [keyOf(A)]: { tone: 'Gpt_62_Sol_Reasoning', at: 1 } } });
+  const env = environment(store, { pathname: `/chat/conversation/${A}` }); const content = env.addContent(); await flush();
+  const before = store.tabMessages.length;
+  assert.equal(content.snapshot().build, 'source');
+  const sent = store.tabMessages.slice(before);
+  assert.deepEqual(sent.at(-1), { type: 'M365_EXTENDER_TAB', tone: 'Gpt_62_Sol_Reasoning', badge: '6.2S', label: 'GPT-6.2 Sol', remaining: null, workIQ: false });
+});
+
+// Copilot's own model menu puts its choice in each request's tone.
+const badge = store => store.tabMessages.filter(message => message.type === 'M365_EXTENDER_TAB').at(-1);
+
+test('changing Copilot\'s own menu mid-chat switches the chat, its badge and later turns', async () => {
+  const store = createStore({ conversationTones: { [keyOf(A)]: { tone: 'Gpt_61_Sol_Reasoning', at: 1 } } });
+  const env = environment(store, { pathname: `/chat/conversation/${A}` }); env.addContent(); await flush();
+  const socket = new env.main.WebSocket(at(A)); await flush();
+  socket.send(chat('Gpt_61_Sol_Reasoning')); await flush();
+  assert.equal(toneSent(socket, 0), 'Gpt_61_Sol_Reasoning');
+  // The menu now says GPT-6.2 Sol: that turn goes as 6.2 and the chat is saved on it.
+  socket.send(chat('Gpt_62_Sol_Reasoning')); await flush();
+  assert.equal(toneSent(socket, 1), 'Gpt_62_Sol_Reasoning');
+  assert.equal(store.data.conversationTones[keyOf(A)].tone, 'Gpt_62_Sol_Reasoning');
+  assert.equal(badge(store).tone, 'Gpt_62_Sol_Reasoning');
+  socket.send(chat('Gpt_62_Sol_Reasoning')); await flush();
+  assert.equal(toneSent(socket, 2), 'Gpt_62_Sol_Reasoning');
+  // A later popup choice wins while the menu stays put.
+  await store.chrome.storage.local.set({ conversationTones: { [keyOf(A)]: { tone: 'Gpt_61_Sol_Reasoning', at: Date.now() } } }); await flush();
+  socket.send(chat('Gpt_62_Sol_Reasoning')); await flush();
+  assert.equal(toneSent(socket, 3), 'Gpt_61_Sol_Reasoning');
+  assert.equal(badge(store).tone, 'Gpt_61_Sol_Reasoning');
+});
+
+test('the menu\'s GPT-6 Sol returns a chat to the default, and models the extension doesn\'t offer are ignored', async () => {
+  const store = createStore({ conversationTones: { [keyOf(A)]: { tone: 'Gpt_62_Sol_Reasoning', at: 1 } } });
+  const env = environment(store, { pathname: `/chat/conversation/${A}` }); env.addContent(); await flush();
+  const socket = new env.main.WebSocket(at(A)); await flush();
+  socket.send(chat('Gpt_62_Sol_Reasoning')); await flush();
+  socket.send(chat('Claude_Opus')); await flush();
+  assert.equal(toneSent(socket, 1), 'Gpt_62_Sol_Reasoning');
+  // Copilot's menu sends GPT-6 Sol as Gpt_6_Sol_Chat.
+  socket.send(chat('Gpt_6_Sol_Chat')); await flush();
+  assert.equal(toneSent(socket, 2), 'Gpt_6_Sol_Reasoning');
+  assert.equal(store.data.conversationTones[keyOf(A)], undefined);
+  assert.equal(badge(store).tone, 'Gpt_6_Sol_Reasoning');
+});
+
+test('a new chat takes the menu\'s model unless the popup chose one; the menu\'s Auto is its default', async () => {
+  const B2 = '33333333-cccc-4ccc-8ccc-333333333333';
+  for (const [native, popupTone, expected, saved] of [
+    ['Gpt_62_Sol_Reasoning', undefined, 'Gpt_62_Sol_Reasoning', 'Gpt_62_Sol_Reasoning'],
+    ['Magic', undefined, 'Gpt_6_Sol_Reasoning', undefined],
+    ['Gpt_62_Sol_Reasoning', 'Gpt_61_Sol_Reasoning', 'Gpt_61_Sol_Reasoning', 'Gpt_61_Sol_Reasoning'],
+  ]) {
+    const store = createStore();
+    const env = environment(store, { pathname: '/chat' }); const content = env.addContent(); await flush();
+    const socket = new env.main.WebSocket(at(B2)); await flush();
+    if (popupTone) assert.deepEqual(content.send({ type: 'M365_EXTENDER_NEW_CHAT_TONE', tone: popupTone }), { ok: true });
+    await flush();
+    socket.send(chat(native)); await flush();
+    assert.equal(toneSent(socket), expected, `${native} / ${popupTone}`);
+    assert.equal(store.data.conversationTones?.[keyOf(B2)]?.tone, saved, `${native} / ${popupTone} saved`);
+  }
+});
+
+test('a menu change made after a reload is noticed from the chat\'s saved readings', async () => {
+  const store = createStore({ conversationTones: { [keyOf(A)]: { tone: 'Gpt_61_Sol_Reasoning', at: 1 } } });
+  const first = environment(store, { pathname: `/chat/conversation/${A}` }); first.addContent(); await flush();
+  const before = new first.main.WebSocket(at(A)); before.send(chat('Gpt_61_Sol_Reasoning')); await flush();
+  await new Promise(resolve => setTimeout(resolve, 300)); await flush();
+  for (const [, timer] of first.timers) timer.fn(); await flush();
+  assert.equal(store.data.conversationReadings[keyOf(A)].menuTone, 'gpt_61_sol_reasoning');
+  // A new page load: the first turn's menu value differs from the saved one.
+  const second = environment(store, { pathname: `/chat/conversation/${A}` }); second.addContent(); await flush();
+  const after = new second.main.WebSocket(at(A)); after.send(chat('Gpt_62_Sol_Reasoning')); await flush();
+  assert.equal(toneSent(after), 'Gpt_62_Sol_Reasoning');
+  assert.equal(store.data.conversationTones[keyOf(A)].tone, 'Gpt_62_Sol_Reasoning');
+});
+
+test('each budget keeps the time it was last reported, so a reply without GPT-6.1 Sol\'s keys leaves its time alone', async () => {
+  const store = createStore();
+  const env = environment(store, { pathname: `/chat/conversation/${A}` }); const content = env.addContent(); await flush();
+  const socket = new env.main.WebSocket(at(A)); socket.send(chat()); await flush();
+  const map = entries => ({ throttling: { metering: Object.fromEntries(Object.entries(entries).map(([key, value]) => [key, { remainingAllowance: value }])) } });
+  reply(socket, map({ GPT61SolQueryDaily: 38, GPT61SolQueryWeekly: 73, GPT62SolQueryDaily: 37, GPT62SolQueryWeekly: 69 })); await flush();
+  const first = content.snapshot().observed.meteringAt;
+  await new Promise(resolve => setTimeout(resolve, 15));
+  // An included-scenario map carries GPT-6.2 Sol's keys only.
+  socket.send(chat()); await flush();
+  reply(socket, map({ GPT62SolQueryDaily: 36, GPT62SolQueryWeekly: 68, DeepResearch: 5 })); await flush();
+  const { metering, meteringAt, quotaAt } = content.snapshot().observed;
+  assert.deepEqual(metering, { GPT61SolQueryDaily: 38, GPT61SolQueryWeekly: 73, GPT62SolQueryDaily: 36, GPT62SolQueryWeekly: 68, DeepResearch: 5 });
+  assert.equal(meteringAt.GPT61SolQueryWeekly, first.GPT61SolQueryWeekly);
+  assert.ok(meteringAt.GPT62SolQueryWeekly > first.GPT62SolQueryWeekly);
+  assert.equal(meteringAt.GPT62SolQueryWeekly, quotaAt);
+  assert.deepEqual(clone(store.data.usage.meteringAt), meteringAt);
+  const core = vm.runInContext('M365ExtenderCore', content);
+  assert.equal(core.allowanceAt('Gpt_61_Sol_Reasoning', meteringAt), first.GPT61SolQueryWeekly);
+  assert.equal(core.allowanceAt('Gpt_62_Sol_Reasoning', meteringAt), quotaAt);
+  assert.equal(core.allowanceAt('Magic', meteringAt), null);
+});
+
+test('allowances saved before per-budget times use their one reading time', async () => {
+  const store = createStore({ usage: { metering: { GPT61SolQueryDaily: 12, GPT62SolQueryDaily: 30 }, quotaAt: 500 } });
+  const env = environment(store, { pathname: `/chat/conversation/${A}` }); const content = env.addContent(); await flush();
+  assert.deepEqual(content.snapshot().observed.meteringAt, { GPT61SolQueryDaily: 500, GPT62SolQueryDaily: 500 });
+  // A saved time later than the reading itself is not trusted.
+  const core = vm.runInContext('M365ExtenderCore', content);
+  assert.deepEqual(clone(core.meteringTimes({ GPT61SolQueryDaily: 400, GPT62SolQueryDaily: 900 }, { GPT61SolQueryDaily: 1, GPT62SolQueryDaily: 2 }, 500)), { GPT61SolQueryDaily: 400, GPT62SolQueryDaily: 500 });
 });

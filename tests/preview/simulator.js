@@ -5,7 +5,9 @@ window.simulateReply = (daily = 32, weekly = 58, absent = false) => {
     result: { value: daily === 0 ? 'OutOfCredits' : 'Success' },
     conversationExpiryTime: new Date(Date.now() + 30 * 86_400_000).toISOString(),
     throttling: { numUserMessagesInConversation: 4, maxNumUserMessagesInConversation: 600,
-      ...(absent ? {} : { metering: { GPT61SolQueryDaily: { remainingAllowance: daily }, GPT61SolQueryWeekly: { remainingAllowance: weekly } } }) },
+      // A paid-scenario map carries both budgets; GPT-6.2 Sol's stays at 38 / 70 here.
+      ...(absent ? {} : { metering: { GPT61SolQueryDaily: { remainingAllowance: daily }, GPT61SolQueryWeekly: { remainingAllowance: weekly },
+        GPT62SolQueryDaily: { remainingAllowance: 38 }, GPT62SolQueryWeekly: { remainingAllowance: 70 }, GPT62SolQueryWeeklyWord: { remainingAllowance: 75 } } }) },
     messages: [{ author: 'bot', contentOrigin: daily === 0 ? 'BotConnection' : 'DeepLeo', text: 'Simulated response' }]
   } });
 };

@@ -23,7 +23,7 @@ function worker(store = createStore()) {
   };
   const context = vm.createContext({ chrome, console, OffscreenCanvas: class { constructor(w) { this.w = w; } getContext() { return new FakeContext(this.w); } }, Path2D: class {} });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../extension/background.js'), 'utf8'), context);
-  const send = (message, tabId = 5) => listeners.message(message, { id: 'test-extension', tab: { id: tabId } });
+  const send = (message, tabId = 5) => listeners.message(message, { id: 'test-extension', tab: { id: tabId } }, () => {});
   const last = (name, tabId) => calls.filter(call => call.name === name && call.tabId === tabId).at(-1);
   return { calls, listeners, send, last, store };
 }
@@ -75,8 +75,34 @@ test('a Work IQ tab adds W to the badge and its tooltip', async () => {
   assert.equal(env.last('setBadgeText', 5).text, '6S');
 });
 
+test('the tab\'s own badge text and name win, so a worker on an older model list still shows a new model', async () => {
+  const env = worker(); await settle();
+  env.send({ type: 'M365_EXTENDER_TAB', tone: 'Gpt_99_Sol_Reasoning', badge: '9.9S', label: 'GPT-9.9 Sol', remaining: 37 }); await settle();
+  assert.equal(env.last('setBadgeText', 5).text, '9.9S');
+  assert.match(env.last('setTitle', 5).title, /GPT-9\.9 Sol · 37 messages left$/);
+  // Anything too long or not plain text falls back to the worker's own list.
+  env.send({ type: 'M365_EXTENDER_TAB', tone: 'Gpt_62_Sol_Reasoning', badge: '<b>long</b>', label: 42, remaining: null }); await settle();
+  assert.equal(env.last('setBadgeText', 5).text, '6.2S');
+  assert.match(env.last('setTitle', 5).title, /GPT-6\.2 Sol$/);
+});
+
 test('every model has a badge and the packaged bundle carries models.json in order', () => {
   const bundle = fs.readFileSync(path.join(__dirname, '../extension/background.js'), 'utf8');
   assert.ok(bundle.includes(`shared.models = ${JSON.stringify(models)};`));
   for (const model of models) assert.ok(model.badge.length >= 1 && model.badge.length <= 4);
+});
+
+test('the worker tells the popup its build, and only the popup', async () => {
+  const env = worker(); await settle();
+  const bundle = fs.readFileSync(path.join(__dirname, '../extension/background.js'), 'utf8');
+  const build = /shared\.build = "([0-9a-f]{12})";/.exec(bundle)?.[1];
+  assert.ok(build, 'bundle carries a build id');
+  const replies = [];
+  env.listeners.message({ type: 'M365_EXTENDER_BUILD' }, { id: 'test-extension' }, reply => replies.push(reply));
+  env.listeners.message({ type: 'M365_EXTENDER_BUILD' }, { id: 'test-extension', tab: { id: 5 } }, reply => replies.push(reply));
+  env.listeners.message({ type: 'M365_EXTENDER_BUILD' }, { id: 'someone-else' }, reply => replies.push(reply));
+  assert.deepEqual(JSON.parse(JSON.stringify(replies)), [{ build }]);
+  for (const file of ['page-hook.js', 'content.js', 'popup.js']) {
+    assert.ok(fs.readFileSync(path.join(__dirname, '../extension', file), 'utf8').includes(`shared.build = "${build}";`), `${file} shares the build id`);
+  }
 });

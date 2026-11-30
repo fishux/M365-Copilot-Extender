@@ -17,6 +17,7 @@
     .card { width:340px; background:var(--bg); }
     .header { display:flex; justify-content:space-between; align-items:center; padding:8px 14px; background:var(--bar); border-bottom:1px solid var(--line); }
     .brand { color:var(--accent); text-decoration:none; } .author { color:var(--muted); }
+    .version { margin-left:6px; font-size:10px; color:var(--accent); opacity:.55; cursor:default; }
     .body { padding:10px 14px 12px; display:flex; flex-direction:column; gap:12px; }
     .status { display:flex; align-items:flex-start; gap:8px; margin:0; }
     .dot { width:7px; height:7px; margin-top:7px; border-radius:50%; background:var(--muted); flex:none; }
@@ -25,9 +26,13 @@
     .wiq { flex:none; margin-left:auto; color:var(--accent); font-size:11px; cursor:default; }
     .heading { display:flex; justify-content:space-between; gap:8px; margin:0; font:inherit; color:var(--muted); }
     .line { display:flex; align-items:center; min-height:20px; } .key { width:84px; flex:none; }
-    .number { width:40px; text-align:right; font-weight:700; font-variant-numeric:tabular-nums; }
-    .level { margin-left:12px; } .low { color:var(--low); } .critical { color:var(--critical); } .ok { color:var(--good); }
-    .stale .number, .stale .level { opacity:.7; }
+    .number { width:56px; text-align:right; font-weight:700; font-variant-numeric:tabular-nums; }
+    .low { color:var(--low); } .critical { color:var(--critical); }
+    .allowance-head { color:var(--muted); } .allowance-head .number { font-weight:400; }
+    .allowance-model { width:128px; flex:none; display:flex; overflow:hidden; white-space:nowrap; color:var(--muted); }
+    .allowance-row.current .allowance-model { color:var(--ink); }
+    .at { width:64px; text-align:right; color:var(--muted); font-size:11px; font-variant-numeric:tabular-nums; }
+    .allowance-row.stale .number { opacity:.7; } .allowance-row.stale .at { color:var(--low); }
     .note { margin:0; color:var(--muted); }
     .models { display:flex; flex-direction:column; margin:2px -6px 0; }
     .model-row { display:flex; align-items:center; border-radius:4px; }
@@ -61,8 +66,6 @@
       --good:#7ee787; --low:#f2cc60; --critical:#ff7b72; --accent:#79c0ff; --hover:#161e29; --current:#1f2937; --warn-bg:#19160d; --warn-line:#5c4a17; } }
     @media(prefers-reduced-motion:reduce) { * { transition:none !important; } }
   `;
-  const levelTag = { normal: "[ok]", warn: "[low]", critical: "[crit]" };
-  const levelClass = { normal: "ok", warn: "low", critical: "critical" };
 
   function mount(host, { onConversationSelect }) {
     const root = host.attachShadow({ mode: "open" });
@@ -71,13 +74,12 @@
     card.className = "card";
     card.setAttribute("aria-label", "M365 Copilot Extender");
     // This template is static; server and saved values are set with textContent.
-    card.innerHTML = `<header class="header"><a class="brand" href="${REPO_URL}" target="_blank" rel="noopener">copilot extender</a><span class="author">fishux</span></header>
+    card.innerHTML = `<header class="header"><span><a class="brand" href="${REPO_URL}" target="_blank" rel="noopener">copilot extender</a><span class="version" hidden></span></span><span class="author">fishux</span></header>
       <div class="body">
       <p class="status" role="status" aria-live="polite"><span class="dot"></span><span class="status-text">Waiting for Copilot</span><span class="wiq" title="Sent through Copilot's Work IQ agent, which can use your Teams, Outlook and SharePoint content" hidden>[work iq]</span></p>
       <p class="error" role="alert" hidden></p>
-      <section class="usage" aria-label="Model usage allowance" hidden><h2 class="heading"><span class="usage-title"># allowance</span><span class="usage-age"></span></h2>
-      <div class="counts"><div class="line"><span class="key">daily</span><span class="number daily">—</span><span class="level daily-level"></span></div>
-      <div class="line"><span class="key">weekly</span><span class="number weekly">—</span><span class="level weekly-level"></span></div></div>
+      <section class="usage" aria-label="Model usage allowances" hidden><h2 class="heading"><span class="usage-title"># allowance</span></h2>
+      <div class="allowances" role="table" aria-label="Messages left per model"><div class="line allowance-head" role="row"><span class="allowance-model" role="columnheader"><span class="mark"></span>left</span><span class="number" role="columnheader">daily</span><span class="number" role="columnheader">weekly</span><span class="at" role="columnheader">at</span></div></div>
       <p class="note pending" hidden>Send a message to check your allowance.</p></section>
       <p class="warning box" hidden></p>
       <section aria-label="Models">
@@ -95,6 +97,14 @@
       <footer class="footer"><span class="save-label">Loading saved choices…</span>
       <button type="button" class="chip toggle" aria-expanded="false" aria-controls="details">details <span class="arrow" aria-hidden="true">▾</span></button></footer>
       </div>`;
+    // The version on disk, so it is clear which update this popup comes from.
+    const version = (() => { try { return globalThis.chrome?.runtime?.getManifest?.()?.version; } catch { return undefined; } })();
+    const versionText = /** @type {HTMLElement} */ (card.querySelector(".version"));
+    if (typeof version === "string") {
+      versionText.textContent = `v${version}`; versionText.hidden = false;
+      const build = globalThis.M365ExtenderCore?.BUILD;
+      versionText.title = `Version ${version}${typeof build === "string" ? ` · build ${build}` : ""}`;
+    }
     root.append(card);
     /** @type {(selector: string) => HTMLElement} */
     const find = selector => /** @type {HTMLElement} */ (card.querySelector(selector));
@@ -113,6 +123,23 @@
       row.append(pick);
       find(".models").append(row);
       rows.push({ tone: model.tone, row, pick, mark, tag });
+    }
+    // One allowance row per model with its own budget, so each model's counter
+    // is read on its own line and never confused with another model's.
+    /** @type {{ model: Model, row: HTMLElement, mark: HTMLElement, cells: Record<"daily" | "weekly", HTMLElement>, at: HTMLElement }[]} */
+    const allowanceRows = [];
+    for (const model of core.MODELS.filter(model => model.budgetPrefix)) {
+      const row = document.createElement("div"); row.className = "line allowance-row"; row.dataset.tone = model.tone; row.setAttribute("role", "row"); row.hidden = true;
+      const label = document.createElement("span"); label.className = "allowance-model"; label.setAttribute("role", "rowheader");
+      const mark = document.createElement("span"); mark.className = "mark"; mark.setAttribute("aria-hidden", "true");
+      label.append(mark, model.label);
+      const cells = { daily: document.createElement("span"), weekly: document.createElement("span") };
+      for (const [period, cell] of Object.entries(cells)) { cell.className = `number ${period}`; cell.setAttribute("role", "cell"); cell.textContent = "—"; }
+      // Each budget has its own reading time: a reply may report only some budgets.
+      const at = document.createElement("span"); at.className = "at"; at.setAttribute("role", "cell");
+      row.append(label, cells.daily, cells.weekly, at);
+      find(".allowances").append(row);
+      allowanceRows.push({ model, row, mark, cells, at });
     }
     const toggle = find(".toggle");
     toggle.addEventListener("click", () => {
@@ -157,28 +184,38 @@
       find(".error").hidden = !state.error;
       find(".error").textContent = state.error || "";
 
-      const quota = core.allowanceFor(sent?.tone, observed.metering);
       const knownPaidCap = sent?.knownPaidCap && observed.scenario !== "OfficeWebIncludedCopilot";
       // Allowances are saved across tabs, so they show even outside Copilot.
-      find(".usage").hidden = !(quota || (connected && knownPaidCap));
-      find(".usage-title").textContent = `# allowance · ${sent?.label ?? "—"}`;
-      find(".counts").hidden = !quota;
-      find(".pending").hidden = Boolean(quota);
-      find(".pending").textContent = observed.quotaAt ? "Copilot did not report this allowance." : "Send a message to check your allowance.";
-      const stale = Boolean(quota && observed.quotaAt && Date.now() - observed.quotaAt > STALE_MS);
-      find(".usage").classList.toggle("stale", stale);
-      find(".usage-age").textContent = quota && observed.quotaAt
-        ? `${stale ? "last known" : "updated"} ${new Date(observed.quotaAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "";
-      for (const period of ["daily", "weekly"]) {
-        const value = quota?.[period];
-        const known = typeof value === "number";
-        const level = core.allowanceLevel(known ? value : null);
-        find(`.${period}`).textContent = known ? String(value) : "—";
-        find(`.${period}`).classList.toggle("low", level === "warn");
-        find(`.${period}`).classList.toggle("critical", level === "critical");
-        find(`.${period}-level`).textContent = known ? levelTag[level] : "";
-        find(`.${period}-level`).className = `level ${period}-level ${known ? levelClass[level] : ""}`;
+      // Every model with a reported budget gets its own row; the chat's model is
+      // marked, and also shown before its first reading when it has a known cap.
+      let anyQuota = false, waiting = false;
+      for (const { model: rowModel, row, mark, cells, at } of allowanceRows) {
+        const rowQuota = core.allowanceFor(rowModel.tone, observed.metering);
+        const current = rowModel.tone === sent?.tone;
+        row.hidden = !(rowQuota || (current && connected && knownPaidCap));
+        row.classList.toggle("current", current);
+        mark.textContent = current ? "›" : "";
+        row.title = current ? `${rowModel.label}: the model this chat uses` : rowModel.label;
+        anyQuota ||= Boolean(rowQuota);
+        const reportedAt = rowQuota ? core.allowanceAt(rowModel.tone, observed.meteringAt) ?? observed.quotaAt ?? null : null;
+        const rowStale = Boolean(reportedAt && Date.now() - reportedAt > STALE_MS);
+        row.classList.toggle("stale", rowStale);
+        at.textContent = reportedAt ? new Date(reportedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+        at.title = reportedAt ? `${rowModel.label}: ${rowStale ? "last known reading, " : ""}reported ${new Date(reportedAt).toLocaleString()}` : "";
+        waiting ||= current && !row.hidden && !rowQuota;
+        for (const period of /** @type {const} */ (["daily", "weekly"])) {
+          const value = rowQuota?.[period];
+          const known = typeof value === "number";
+          const level = core.allowanceLevel(known ? value : null);
+          cells[period].textContent = known ? String(value) : "—";
+          cells[period].classList.toggle("low", level === "warn");
+          cells[period].classList.toggle("critical", level === "critical");
+          cells[period].title = known ? `${rowModel.label}: ${value} ${period} message${value === 1 ? "" : "s"} left${level === "normal" ? "" : level === "warn" ? " (low)" : " (critical)"}` : `${rowModel.label}: ${period} allowance not reported`;
+        }
       }
+      find(".usage").hidden = !(anyQuota || waiting);
+      find(".pending").hidden = !waiting;
+      find(".pending").textContent = observed.quotaAt ? `Copilot did not report ${sent?.label}'s allowance.` : "Send a message to check your allowance.";
 
       let text = connected ? "Ready for your next message" : "No Copilot tab";
       let status = "";
@@ -198,8 +235,10 @@
       find(".wiq").hidden = !(connected && applied && workIQ);
       find(".dot").className = `dot ${status}`;
       find(".status").className = `status ${status}`;
-      find(".warning").hidden = !observed.warning;
-      find(".warning").textContent = observed.warning || "";
+      // An outdated copy of the extension explains a wrong badge or model, so it comes first.
+      const warning = state.outdated || observed.warning || "";
+      find(".warning").hidden = !warning;
+      find(".warning").textContent = warning;
 
       const scenario = { OfficeWebPaidCopilot: "Paid Copilot", OfficeWebIncludedCopilot: "Included Copilot", officeweb: "Work IQ" }[observed.scenario || ""] || "";
       find(".route-value").textContent = scenario || "Not observed";

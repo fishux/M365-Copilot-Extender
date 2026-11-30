@@ -39,9 +39,17 @@
   /** @param {"warn" | "critical"} level */
   const iconFor = level => (icons[level] ??= { 16: drawIcon(level, 16), 32: drawIcon(level, 32) });
 
-  /** @param {string} tone @param {number | null} remaining @param {boolean} [workIQ] */
-  function badgeView(tone, remaining, workIQ = false) {
-    const model = core.modelFor(tone) || DEFAULT_MODEL;
+  // Text the tab sent for its model, if it is short plain text.
+  const shown = (value, max) => typeof value === "string" && value.length <= max && /^[\w .·()+-]+$/.test(value) ? value : null;
+
+  /**
+   * The tab's own badge text and name win over this worker's model list, which
+   * stays on the version loaded until the extension is reloaded.
+   * @param {string} tone @param {number | null} remaining @param {boolean} [workIQ] @param {unknown} [badge] @param {unknown} [label]
+   */
+  function badgeView(tone, remaining, workIQ = false, badge = undefined, label = undefined) {
+    const known = core.modelFor(tone) || DEFAULT_MODEL;
+    const model = { badge: shown(badge, 4) ?? known.badge, label: shown(label, 40) ?? known.label };
     const left = remaining === null ? "" : ` · ${remaining} message${remaining === 1 ? "" : "s"} left`;
     // A Work IQ chat adds "W" to the badge, e.g. "6SW".
     return { text: model.badge + (workIQ ? "W" : ""), level: core.allowanceLevel(remaining),
@@ -64,10 +72,13 @@
     ]);
   }
 
-  chrome.runtime.onMessage.addListener((message, sender) => {
+  chrome.runtime.onMessage.addListener((message, sender, respond) => {
     const tabId = sender.tab?.id;
-    if (sender.id !== chrome.runtime.id || message?.type !== "M365_EXTENDER_TAB" || typeof tabId !== "number") return;
-    apply(badgeView(message.tone, core.count(message.remaining), message.workIQ === true), tabId).catch(() => { /* Tab closed. */ });
+    if (sender.id !== chrome.runtime.id) return;
+    // The popup asks which build this worker runs, to spot a worker left on old code.
+    if (message?.type === "M365_EXTENDER_BUILD" && !sender.tab) { respond({ build: core.BUILD }); return; }
+    if (message?.type !== "M365_EXTENDER_TAB" || typeof tabId !== "number") return;
+    apply(badgeView(message.tone, core.count(message.remaining), message.workIQ === true, message.badge, message.label), tabId).catch(() => { /* Tab closed. */ });
   });
   chrome.tabs.onUpdated.addListener((tabId, info) => {
     // Leaving Copilot (or reloading) returns the tab to the default badge.
