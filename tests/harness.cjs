@@ -12,6 +12,15 @@ const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(
 const clone = value => JSON.parse(JSON.stringify(value));
 const chat = (tone = 'Magic', type = 4) => JSON.stringify({ type, target: 'chat', arguments: [{ tone, message: { text: 'PRIVATE PROMPT' }, optionsSets: ['keep-me'] }] }) + '\x1e';
 const endpoint = 'wss://substrate.office.com/m365Copilot/Chathub/PRIVATE_ACCOUNT?access_token=PRIVATE_TOKEN&scenario=OfficeWebPaidCopilot';
+const crypto = require('node:crypto');
+const A = '11111111-aaaa-4aaa-8aaa-111111111111';
+const B = '22222222-bbbb-4bbb-8bbb-222222222222';
+const at = id => `${endpoint}&ConversationId=${id}`;
+const keyOf = id => crypto.createHash('sha256').update(`m365-copilot-extender:${id}`).digest('hex').slice(0, 32);
+const toneSent = (socket, index = 0) => JSON.parse(socket.sent[index].split('\x1e')[0]).arguments[0].tone;
+const reply = (socket, item) => socket.receive(JSON.stringify({ type: 2, item }) + '\x1e');
+// Hashing is async (WebCrypto), so give it real turns of the event loop.
+const flush = async () => { for (let i = 0; i < 3; i++) { await settle(); await new Promise(resolve => setTimeout(resolve, 5)); } await settle(); };
 
 function createStore(initial = {}) {
   const data = { ...initial }, listeners = [], tabMessages = [];
@@ -78,4 +87,4 @@ function environment(store = createStore(), { bundled = false, pathname = '/chat
     timeout(delay) { for (const [id, timer] of [...timers]) if (timer.delay === delay) { timers.delete(id); timer.fn(); } } };
 }
 
-module.exports = { models, load, loadBundle, settle, clone, chat, endpoint, createStore, environment };
+module.exports = { load, settle, flush, clone, chat, endpoint, createStore, environment, A, B, at, keyOf, toneSent, reply };

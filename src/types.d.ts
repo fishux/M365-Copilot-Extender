@@ -7,11 +7,8 @@ interface Model {
   readonly workIQTone: string | null;
   readonly default?: boolean;
   readonly label: string;
-  readonly menuLabel: string;
   readonly badge: string;
   readonly budgetPrefix: string | null;
-  readonly knownPaidCap: boolean;
-  readonly budgetEvidence: string;
 }
 
 type Scenario = "OfficeWebPaidCopilot" | "OfficeWebIncludedCopilot" | "officeweb" | "Unknown";
@@ -24,7 +21,6 @@ interface ConnectionInfo { scenario: Scenario; conversationId: string | null; wo
 
 interface SocketState extends ConnectionInfo {
   socketId: number;
-  tone: string | null;
   queue: unknown[];
   timer: ReturnType<typeof setTimeout> | null;
 }
@@ -79,7 +75,6 @@ interface Core {
   /** Build id shared by every bundle; "source" when unbundled. */
   BUILD: string;
   newest<T extends { at?: number }>(entries: Record<string, T>): Record<string, T>;
-  ALLOWANCE_LEVELS: Readonly<{ warn: number; critical: number }>;
   modelFor(tone: unknown): Model | undefined;
   nativeModelFor(tone: unknown): Model | undefined;
   safeMenuTone(value: unknown): string | null;
@@ -90,7 +85,6 @@ interface Core {
   allowanceLevel(remaining: number | null): AllowanceLevel;
   lowestAllowance(tone: unknown, metering: Record<string, number> | undefined): number | null;
   isChat(frame: unknown): boolean;
-  usesWorkIQ(request: unknown): boolean;
   requestFor(tone: unknown, workIQ?: boolean): { model: Model; tone: string } | null;
   parseRecords(data: unknown): any[];
   rewrite<T>(data: T, tone: unknown | ((native: unknown) => unknown), workIQ?: boolean): { data: T | string; tones: string[]; chats: number; workIQ: boolean };

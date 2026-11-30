@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "M365 Copilot Extender",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Choose the model each Microsoft 365 Copilot chat uses, and see server-reported usage allowances.",
   "minimum_chrome_version": "111",
   "permissions": [

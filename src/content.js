@@ -295,17 +295,22 @@
           }
         }
       }
-      if (core.allowedResults.includes(message.result)) observed.result = message.result;
-      if (core.allowedOrigins.includes(message.origin)) observed.origin = message.origin;
-      if (core.count(message.conversation?.used) !== null && core.count(message.conversation?.limit) !== null) observed.conversation = { used: message.conversation.used, limit: message.conversation.limit };
-      const expiresAt = core.parseExpiry(message.expiresAt);
-      if (expiresAt) observed.expiresAt = expiresAt;
+      copyReply(message, observed);
       touch(name);
     } else return;
     publishTab();
   });
 
   // Revalidate data from the page or storage, neither of which is an authenticated boundary.
+  /** Copy a reply's valid result, origin, capacity and expiry. @param {any} from @param {Observed} into */
+  function copyReply(from, into) {
+    if (core.allowedResults.includes(from.result)) into.result = from.result;
+    if (core.allowedOrigins.includes(from.origin)) into.origin = from.origin;
+    const used = core.count(from.conversation?.used), limit = core.count(from.conversation?.limit);
+    if (used !== null && limit !== null) into.conversation = { used, limit };
+    const expiresAt = core.parseExpiry(from.expiresAt);
+    if (expiresAt) into.expiresAt = expiresAt;
+  }
   const validMetering = raw => core.parseMetering(Object.fromEntries(Object.entries(raw && typeof raw === "object" ? raw : {})
     .map(([key, value]) => [key, { remainingAllowance: value }])));
 
@@ -334,12 +339,7 @@
       if (typeof entry.workIQ === "boolean") reading.workIQ = entry.workIQ;
       const menuTone = core.safeMenuTone(entry.menuTone);
       if (menuTone) reading.menuTone = menuTone;
-      if (core.allowedResults.includes(entry.result)) reading.result = entry.result;
-      if (core.allowedOrigins.includes(entry.origin)) reading.origin = entry.origin;
-      const used = core.count(entry.conversation?.used), limit = core.count(entry.conversation?.limit);
-      if (used !== null && limit !== null) reading.conversation = { used, limit };
-      const expiresAt = core.parseExpiry(entry.expiresAt);
-      if (expiresAt) reading.expiresAt = expiresAt;
+      copyReply(entry, reading);
       valid[key] = reading;
     }
     return valid;

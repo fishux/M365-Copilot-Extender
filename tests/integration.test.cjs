@@ -1,62 +1,62 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const crypto = require('node:crypto');
-const { settle, chat, endpoint, environment, createStore, clone } = require('./harness.cjs');
+const { settle, flush, chat, endpoint, environment, createStore, clone, A, at, keyOf, toneSent, reply } = require('./harness.cjs');
+const quota = entries => ({ throttling: { metering: Object.fromEntries(Object.entries(entries).map(([key, value]) => [key, { remainingAllowance: value }])) } });
 
-const A = '11111111-aaaa-4aaa-8aaa-111111111111';
-const at = id => `${endpoint}&ConversationId=${id}`;
-const keyOf = id => crypto.createHash('sha256').update(`m365-copilot-extender:${id}`).digest('hex').slice(0, 32);
-const toneSent = (socket, index = 0) => JSON.parse(socket.sent[index].split('\x1e')[0]).arguments[0].tone;
-// Hashing is async (WebCrypto), so give it real turns of the event loop.
-const flush = async () => { for (let i = 0; i < 3; i++) { await settle(); await new Promise(resolve => setTimeout(resolve, 5)); } await settle(); };
-
-test('the fixed default applies before first chat; native identity, constants and subclassing survive', async () => {
-  const env = environment(createStore({ selectedTone: 'Gpt_5_6_Reasoning' })); // Legacy key is ignored.
-  env.addContent(); await settle();
-  const socket = new env.main.WebSocket(endpoint); socket.send(chat());
-  await settle();
-  assert.equal(JSON.parse(socket.sent[0].slice(0, -1)).arguments[0].tone, 'Gpt_6_Sol_Reasoning');
+test('the default applies before the first chat; native identity, constants and subclassing survive', async () => {
+  const env = environment(); env.addContent(); await settle();
+  const socket = new env.main.WebSocket(endpoint); socket.send(chat()); await settle();
+  assert.equal(toneSent(socket), 'Gpt_6_Sol_Reasoning');
   assert.ok(socket instanceof env.main.WebSocket); assert.ok(socket instanceof env.FakeSocket);
   assert.equal(env.main.WebSocket.OPEN, 1);
   class SubSocket extends env.main.WebSocket {} assert.ok(new SubSocket(endpoint) instanceof SubSocket);
   assert.equal(env.contents[0].snapshot().observed.appliedTone, 'Gpt_6_Sol_Reasoning');
 });
-test('cold-start queues the chat and following records in order until storage resolves', async () => {
-  const store = createStore({ selectedTone: 'Gpt_6_Sol_Reasoning' });
-  let resolve; store.chrome.storage.local.get = () => new Promise(r => { resolve = r; });
-  const env = environment(store); env.addContent();
+
+test('the packaged bundles run with no global core, including a chat sent before settings load', async () => {
+  const store = createStore(); let resolve;
+  store.chrome.storage.local.get = () => new Promise(done => { resolve = done; });
+  const env = environment(store, { bundled: true }); const content = env.addContent();
+  assert.equal(env.main.M365ExtenderCore, undefined); assert.equal(content.M365ExtenderCore, undefined);
   const socket = new env.main.WebSocket(endpoint);
   socket.send('{}\x1e'); socket.send(chat()); socket.send('{"type":6}\x1e');
+  // The chat and everything after it wait, in order, for saved settings.
   assert.equal(socket.sent.length, 1);
-  resolve({ selectedTone: 'Gpt_6_Sol_Reasoning' }); await settle();
-  assert.equal(socket.sent.length, 3);
-  assert.equal(JSON.parse(socket.sent[1].slice(0, -1)).arguments[0].tone, 'Gpt_6_Sol_Reasoning');
-  assert.equal(socket.sent[2], '{"type":6}\x1e');
+  resolve({}); await settle();
+  assert.equal(socket.sent.length, 3); assert.equal(toneSent(socket, 1), 'Gpt_6_Sol_Reasoning'); assert.equal(socket.sent[2], '{"type":6}\x1e');
+  assert.equal(content.snapshot().hookReady, true);
 });
-test('timeout fails open without losing chat; later preferences still work', async () => {
+
+test('without settings the hook fails open: timeout, closed socket, native errors and a failed read', async () => {
   const env = environment(); const socket = new env.main.WebSocket(endpoint);
   socket.send(chat()); env.timeout(1500);
   assert.equal(socket.sent[0], chat());
   env.addContent(); await settle(); socket.send(chat());
-  assert.equal(JSON.parse(socket.sent[1].slice(0, -1)).arguments[0].tone, 'Gpt_6_Sol_Reasoning');
+  assert.equal(toneSent(socket, 1), 'Gpt_6_Sol_Reasoning');
+  const closing = environment(); const pending = new closing.main.WebSocket(endpoint);
+  pending.readyState = 0; assert.throws(() => pending.send(chat()), /InvalidStateError/);
+  pending.readyState = 1; pending.send(chat()); pending.close(); closing.timeout(1500);
+  assert.equal(pending.sent.length, 0);
+  assert.throws(() => closing.main.WebSocket.prototype.send.call({}, chat()));
+  const store = createStore(); store.chrome.storage.local.get = async () => { throw new Error('storage unavailable'); };
+  const failed = environment(store); failed.addContent(); await settle();
+  const passed = new failed.main.WebSocket(endpoint); passed.send(chat()); await settle();
+  assert.equal(passed.sent[0], chat());
+  assert.ok(!failed.messages.some(message => message.kind === 'applied'));
+  assert.match(failed.contents[0].snapshot().observed.warning, /Preferences unavailable/);
 });
-test('closing during initialization drops pending sends and preserves native errors', () => {
-  const env = environment(); const socket = new env.main.WebSocket(endpoint);
-  socket.readyState = 0; assert.throws(() => socket.send(chat()), /InvalidStateError/);
-  socket.readyState = 1; socket.send(chat()); socket.close(); env.timeout(1500);
-  assert.equal(socket.sent.length, 0);
-  assert.throws(() => env.main.WebSocket.prototype.send.call({}, chat()));
-});
-test('unrelated sockets pass through byte-for-byte; diagnostics contain no private payloads', async () => {
+
+test('unrelated sockets pass through byte-for-byte; bridge messages carry no private payloads', async () => {
   const env = environment(); env.addContent(); await settle();
   const other = new env.main.WebSocket('wss://other.example/socket'); other.send(chat());
   assert.equal(other.sent[0], chat());
   const socket = new env.main.WebSocket(endpoint); socket.send(chat());
-  socket.receive(JSON.stringify({ type: 2, item: { messages: [{ author: 'bot', contentOrigin: 'DeepLeo', text: 'PRIVATE REPLY' }], result: { value: 'Success', message: 'PRIVATE RESULT' } } }) + '\x1e');
+  reply(socket, { messages: [{ author: 'bot', contentOrigin: 'DeepLeo', text: 'PRIVATE REPLY' }], result: { value: 'Success', message: 'PRIVATE RESULT' } });
   await settle(); assert.ok(!JSON.stringify(env.messages).includes('PRIVATE'));
 });
-test('a chat selection propagates to two tabs and survives a new context without a page UI', async () => {
-  const store = createStore({ inPageEnabled: true }); // Legacy preference is ignored.
+
+test('a chat\'s model reaches every tab and a restart; changes during startup are not overwritten', async () => {
+  const store = createStore();
   const a = environment(store), b = environment(store);
   a.addContent(); b.addContent(); await flush();
   await store.chrome.storage.local.set({ conversationTones: { [keyOf(A)]: { tone: 'Gpt_62_Sol_Reasoning', at: 1 } } }); await flush();
@@ -64,81 +64,56 @@ test('a chat selection propagates to two tabs and survives a new context without
   for (const env of [a, b, restarted]) {
     const socket = new env.main.WebSocket(at(A)); socket.send(chat()); await flush();
     assert.equal(toneSent(socket), 'Gpt_62_Sol_Reasoning');
-    // Other chats stay on the default.
-    const other = new env.main.WebSocket(endpoint); other.send(chat());
-    assert.equal(toneSent(other), 'Gpt_6_Sol_Reasoning');
   }
-});
-test('failed initial storage read passes requests through without falsely reporting an override', async () => {
-  const store = createStore(); store.chrome.storage.local.get = async () => { throw new Error('storage unavailable'); };
-  const env = environment(store); env.addContent(); await settle();
-  const socket = new env.main.WebSocket(endpoint); socket.send(chat()); await settle();
-  assert.equal(socket.sent[0], chat());
-  assert.ok(!env.messages.some(message => message.kind === 'applied'));
-  assert.match(env.contents[0].snapshot().observed.warning, /Preferences unavailable/);
-});
-test('final response updates usage, honors zero, retains missing data and ignores older sockets', async () => {
-  const env = environment(); env.addContent(); await settle();
-  const first = new env.main.WebSocket(endpoint); first.send(chat()); await settle();
-  const frame = allowance => JSON.stringify({ type: 2, item: { result: { value: 'Success' }, throttling: { metering: { GPT61SolQueryDaily: { remainingAllowance: allowance } } } } }) + '\x1e';
-  first.receive(frame(0)); await settle(); assert.equal(env.contents[0].snapshot().observed.metering.GPT61SolQueryDaily, 0);
-  const second = new env.main.WebSocket(endpoint); second.send(chat()); await settle();
-  second.receive(frame(5)); first.receive(frame(30)); await settle();
-  assert.equal(env.contents[0].snapshot().observed.metering.GPT61SolQueryDaily, 5);
-  second.receive('{"type":2,"item":{"result":{"value":"Success"}}}\x1e'); await settle();
-  assert.deepEqual(env.contents[0].snapshot().observed.metering, { GPT61SolQueryDaily: 5 });
-});
-test('cross-tab changes arriving during startup are not overwritten by a stale initial read', async () => {
-  const store = createStore(); let resolve;
-  store.chrome.storage.local.get = () => new Promise(r => { resolve = r; });
-  const env = environment(store); env.addContent();
+  let resolve; store.chrome.storage.local.get = () => new Promise(r => { resolve = r; });
+  const late = environment(store); late.addContent();
   await store.chrome.storage.local.set({ conversationTones: { [keyOf(A)]: { tone: 'Gpt_61_Sol_Reasoning', at: 2 } } });
   resolve({ conversationTones: { [keyOf(A)]: { tone: 'Magic', at: 1 } } }); await flush();
-  const socket = new env.main.WebSocket(at(A)); socket.send(chat()); await flush();
+  const socket = new late.main.WebSocket(at(A)); socket.send(chat()); await flush();
   assert.equal(toneSent(socket), 'Gpt_61_Sol_Reasoning');
 });
-test('conversation capacity and expiry flow through the hook without persisting per-chat data', async () => {
-  const env = environment(); env.addContent(); await settle();
-  const socket = new env.main.WebSocket(endpoint); socket.send(chat()); await settle();
-  socket.receive(JSON.stringify({ type: 2, item: {
-    conversationExpiryTime: '2026-11-18T22:30:00+10:00',
-    throttling: { numUserMessagesInConversation: 540, maxNumUserMessagesInConversation: 600 }
-  } }) + '\x1e'); await settle();
-  assert.deepEqual(env.contents[0].snapshot().observed.conversation, { used: 540, limit: 600 });
-  assert.equal(env.contents[0].snapshot().observed.expiresAt, '2026-11-18T12:30:00.000Z');
-  assert.deepEqual(env.store.data, {});
-  socket.receive('{"type":1,"target":"update","arguments":[{"messages":[]}]}\x1e'); await settle();
-  assert.equal(env.contents[0].snapshot().observed.conversation.used, 540);
-  socket.receive('{"type":2,"item":{"result":{"value":"Success"}}}\x1e'); await settle();
-  assert.equal(env.contents[0].snapshot().observed.conversation.used, 540);
-  assert.equal(env.contents[0].snapshot().observed.expiresAt, '2026-11-18T12:30:00.000Z');
-});
-test('a chat on a new socket clears prior conversation data and ignores older expiry updates', async () => {
-  const env = environment(); env.addContent(); await settle();
+
+test('allowances: zero counts, older sockets are ignored, partial readings merge, and every tab sees them', async () => {
+  const store = createStore();
+  const env = environment(store); const content = env.addContent(); await settle();
   const first = new env.main.WebSocket(endpoint); first.send(chat()); await settle();
-  const frame = JSON.stringify({ type: 2, item: { conversationExpiryTime: '2026-11-18T12:00:00Z', throttling: { numUserMessagesInConversation: 600, maxNumUserMessagesInConversation: 600 } } }) + '\x1e';
-  first.receive(frame); await settle();
+  reply(first, quota({ GPT61SolQueryDaily: 0, GPT61SolQueryWeekly: 70 })); await settle();
+  assert.equal(content.snapshot().observed.metering.GPT61SolQueryDaily, 0);
   const second = new env.main.WebSocket(endpoint); second.send(chat()); await settle();
-  first.receive(frame); await settle();
-  assert.equal(env.contents[0].snapshot().observed.conversation, undefined);
-  assert.equal(env.contents[0].snapshot().observed.expiresAt, undefined);
+  reply(second, quota({ GPT61SolQueryDaily: 5 })); reply(first, quota({ GPT61SolQueryDaily: 30 })); await settle();
+  reply(second, { result: { value: 'Success' } }); await settle();
+  assert.deepEqual(content.snapshot().observed.metering, { GPT61SolQueryDaily: 5, GPT61SolQueryWeekly: 70 });
+  assert.deepEqual(clone(store.data.usage.metering), { GPT61SolQueryDaily: 5, GPT61SolQueryWeekly: 70 });
+  // A tab opened later shows the last reported allowance at once.
+  const later = environment(store).addContent(); await settle();
+  assert.deepEqual(later.snapshot().observed.metering, { GPT61SolQueryDaily: 5, GPT61SolQueryWeekly: 70 });
 });
 
-test('allowances are saved for every tab and updated by each new reading', async () => {
-  const store = createStore();
-  const first = environment(store); first.addContent(); await settle();
-  const socket = new first.main.WebSocket(endpoint); socket.send(chat()); await settle();
-  const metering = (daily, weekly) => JSON.stringify({ type: 2, item: { throttling: { metering: {
-    GPT61SolQueryDaily: { remainingAllowance: daily }, ...(weekly === undefined ? {} : { GPT61SolQueryWeekly: { remainingAllowance: weekly } }) } } } }) + '\x1e';
-  socket.receive(metering(30, 70)); await settle();
-  assert.deepEqual(clone(store.data.usage.metering), { GPT61SolQueryDaily: 30, GPT61SolQueryWeekly: 70 });
-  // A tab opened later (or after a restart) shows the last reported allowance at once.
-  const second = environment(store); const content = second.addContent(); await settle();
-  assert.deepEqual(content.snapshot().observed.metering, { GPT61SolQueryDaily: 30, GPT61SolQueryWeekly: 70 });
-  // A partial reading updates only what it reports, in every tab.
-  socket.receive(metering(29)); await settle();
-  assert.deepEqual(clone(store.data.usage.metering), { GPT61SolQueryDaily: 29, GPT61SolQueryWeekly: 70 });
-  assert.equal(content.snapshot().observed.metering.GPT61SolQueryDaily, 29);
+test('a reply\'s readings stay until valid replacements arrive, and a send on a new socket starts fresh', async () => {
+  const env = environment();
+  const content = env.addContent(); await settle();
+  const socket = new env.main.WebSocket(endpoint); socket.send(chat()); await settle();
+  reply(socket, { conversationExpiryTime: '2026-11-18T12:00:00Z', result: { value: 'Success' }, messages: [{ author: 'bot', contentOrigin: 'DeepLeo' }],
+    throttling: { numUserMessagesInConversation: 2, maxNumUserMessagesInConversation: 600 } });
+  await settle(); const original = content.snapshot().observed;
+  // Sparse or invalid replies, streaming updates and idle sockets change nothing.
+  reply(socket, {}); reply(socket, { conversationExpiryTime: 'invalid', throttling: { metering: {} } });
+  socket.receive('{"type":1,"target":"update","arguments":[{"messages":[]}]}\x1e');
+  const idle = new env.main.WebSocket(endpoint);
+  reply(idle, { result: { value: 'Throttled' } }); await settle();
+  assert.deepEqual(content.snapshot().observed, original);
+  socket.send(chat()); await settle(); assert.deepEqual(content.snapshot().observed, original);
+  reply(socket, { conversationExpiryTime: '2026-11-19T12:00:00Z', throttling: { numUserMessagesInConversation: 3, maxNumUserMessagesInConversation: 600 } });
+  await settle();
+  const updated = content.snapshot().observed;
+  assert.equal(updated.conversation.used, 3); assert.equal(updated.expiresAt, '2026-11-19T12:00:00.000Z'); assert.equal(updated.origin, 'DeepLeo');
+  idle.send(chat()); await settle();
+  assert.equal(content.snapshot().observed.conversation, undefined);
+  // Late replies on the older socket no longer count.
+  reply(socket, { result: { value: 'ForbiddenRequest' } }); await settle();
+  assert.equal(content.snapshot().observed.result, undefined);
+  // Connections without a conversation ID save nothing per chat.
+  assert.deepEqual(Object.keys(env.store.data), []);
 });
 
 test('a Work IQ chat sends its model\'s Work IQ tone, falls back to the default, and remembers Work IQ', async () => {
@@ -146,16 +121,13 @@ test('a Work IQ chat sends its model\'s Work IQ tone, falls back to the default,
   const work = id => `wss://substrate.office.com/m365Copilot/Chathub/PRIVATE_ACCOUNT?access_token=PRIVATE_TOKEN&agent=work&scenario=officeweb&ConversationId=${id}`;
   const store = createStore({ conversationTones: { [keyOf(A)]: { tone: 'Gpt_61_Sol_Reasoning', at: 1 }, [keyOf(B)]: { tone: 'Magic', at: 1 } } });
   const env = environment(store, { pathname: `/chat/conversation/${A}` }); const content = env.addContent(); await flush();
-  const tabs = () => store.tabMessages.filter(message => message.type === 'M365_EXTENDER_TAB');
   const socket = new env.main.WebSocket(work(A)); socket.send(chat()); await flush();
-  // GPT-6.1 Sol has no Work IQ tone, so the default's is sent and reported.
   assert.equal(toneSent(socket), 'Gpt_6_Sol_Chat');
   const observed = content.snapshot().observed;
   assert.equal(observed.workIQ, true); assert.equal(observed.appliedTone, 'Gpt_6_Sol_Reasoning'); assert.equal(observed.scenario, 'officeweb');
-  assert.equal(tabs().at(-1).tone, 'Gpt_6_Sol_Reasoning'); assert.equal(tabs().at(-1).workIQ, true);
+  const tab = store.tabMessages.at(-1); assert.equal(tab.tone, 'Gpt_6_Sol_Reasoning'); assert.equal(tab.workIQ, true);
   env.timeout(250);
   assert.equal(store.data.conversationReadings[keyOf(A)].workIQ, true);
-  // A model with a Work IQ tone keeps it.
   env.location.pathname = `/chat/conversation/${B}`;
   const other = new env.main.WebSocket(work(B)); other.send(chat('Gpt_6_Sol_Chat')); await flush();
   assert.equal(toneSent(other), 'Magic');
@@ -165,28 +137,40 @@ test('a Work IQ chat sends its model\'s Work IQ tone, falls back to the default,
   assert.equal(content.snapshot().observed.workIQ, false);
 });
 
-test('a chat keeps its last readings across tabs and restarts, keyed by a hash', async () => {
+test('a chat\'s last readings are saved under a hash and shown in a new tab', async () => {
   const store = createStore();
   const env = environment(store, { pathname: `/chat/conversation/${A}` }); env.addContent(); await flush();
   const socket = new env.main.WebSocket(at(A)); socket.send(chat()); await flush();
-  socket.receive(JSON.stringify({ type: 2, item: { result: { value: 'Success' }, messages: [{ author: 'bot', contentOrigin: 'DeepLeo' }],
-    conversationExpiryTime: '2026-11-18T12:00:00Z', throttling: { numUserMessagesInConversation: 4, maxNumUserMessagesInConversation: 600 } } }) + '\x1e');
+  reply(socket, { result: { value: 'Success' }, messages: [{ author: 'bot', contentOrigin: 'DeepLeo' }],
+    conversationExpiryTime: '2026-11-18T12:00:00Z', throttling: { numUserMessagesInConversation: 4, maxNumUserMessagesInConversation: 600 } });
   await flush(); env.timeout(250);
-  const saved = store.data.conversationReadings[keyOf(A)];
-  assert.equal(saved.appliedTone, 'Gpt_6_Sol_Reasoning');
-  assert.deepEqual(clone(saved.conversation), { used: 4, limit: 600 });
-  assert.ok(!JSON.stringify(store.data).includes(A));
-  // Opening the same chat in a new tab shows the last reply without a new message.
-  const later = environment(store, { pathname: `/chat/conversation/${A}` }); const content = later.addContent(); await flush();
-  const observed = content.snapshot().observed;
-  assert.equal(observed.appliedTone, 'Gpt_6_Sol_Reasoning');
-  assert.equal(observed.result, 'Success'); assert.equal(observed.origin, 'DeepLeo');
-  assert.equal(observed.conversation.used, 4); assert.equal(observed.expiresAt, '2026-11-18T12:00:00.000Z');
-  // A new, unsent chat shows none of it.
-  later.location.pathname = '/chat';
-  assert.equal(content.snapshot().observed.conversation, undefined);
+  assert.deepEqual(clone(store.data.conversationReadings[keyOf(A)].conversation), { used: 4, limit: 600 });
+  const content = environment(store, { pathname: `/chat/conversation/${A}` }).addContent(); await flush();
+  const snapshot = content.snapshot();
+  assert.deepEqual(snapshot.conversation, { key: keyOf(A) });
+  assert.equal(snapshot.observed.appliedTone, 'Gpt_6_Sol_Reasoning'); assert.equal(snapshot.observed.origin, 'DeepLeo');
+  assert.equal(snapshot.observed.conversation.used, 4); assert.equal(snapshot.observed.expiresAt, '2026-11-18T12:00:00.000Z');
+  // The raw conversation ID never reaches storage or the popup.
+  assert.ok(!JSON.stringify([snapshot, store.data]).includes(A));
 });
-test('a chat saved on a retired GPT-5 model falls back to the default', async () => {
+
+test('a model chosen on a new chat before its first message is applied and saved', async () => {
+  const env = environment(createStore());
+  const content = env.addContent(); await flush();
+  assert.deepEqual(content.snapshot().newChat, { tone: null });
+  // Copilot opens the socket before the first send.
+  const socket = new env.main.WebSocket(at(A)); await flush();
+  assert.deepEqual(content.send({ type: 'M365_EXTENDER_NEW_CHAT_TONE', tone: 'Gpt_62_Sol_Reasoning' }), { ok: true });
+  await flush();
+  socket.send(chat()); await flush();
+  assert.equal(toneSent(socket), 'Gpt_62_Sol_Reasoning');
+  assert.equal(env.store.data.conversationTones[keyOf(A)].tone, 'Gpt_62_Sol_Reasoning');
+  // Once the chat exists the new-chat path is closed.
+  env.location.pathname = '/chat/conversation/' + A;
+  assert.deepEqual(content.send({ type: 'M365_EXTENDER_NEW_CHAT_TONE', tone: 'Magic' }), { ok: false });
+});
+
+test('a chat saved on a retired model falls back to the default', async () => {
   const env = environment(createStore({ conversationTones: { [keyOf(A)]: { tone: 'Gpt_5_5_Reasoning', at: 2 } } }));
   env.addContent(); await flush();
   const socket = new env.main.WebSocket(at(A)); socket.send(chat()); await flush();

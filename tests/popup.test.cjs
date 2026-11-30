@@ -19,15 +19,21 @@ function popup(store, snapshot, workerReply = { build: 'source' }) {
 const KEY = 'a'.repeat(32);
 const inChat = { build: 'source', hookReady: true, observed: { scenario: 'OfficeWebPaidCopilot', metering: { GPT61SolQueryDaily: 6 }, quotaAt: 100 }, conversation: { key: KEY } };
 
-test('popup shows active-tab metadata and saves a model for the chat, not a default', async () => {
-  const store = createStore({ selectedTone: 'Gpt_5_5_Reasoning', inPageEnabled: true });
+test('popup saves a model for the chat under its hashed key, and the default removes it', async () => {
+  const store = createStore({ selectedTone: 'Gpt_5_5_Reasoning' });
   const view = popup(store, inChat); await settle();
   assert.equal(view.state().tone, 'Gpt_6_Sol_Reasoning'); assert.equal(view.state().observed.metering.GPT61SolQueryDaily, 6);
-  assert.equal(view.callbacks.onSelect, undefined); assert.equal(view.callbacks.onVisibility, undefined);
   await view.callbacks.onConversationSelect('Gpt_62_Sol_Reasoning'); await settle();
   assert.equal(store.data.conversationTones[KEY].tone, 'Gpt_62_Sol_Reasoning');
-  assert.equal(store.data.selectedTone, 'Gpt_5_5_Reasoning'); assert.equal(store.data.inPageEnabled, true);
-  assert.equal(view.state().conversationTone, 'Gpt_62_Sol_Reasoning'); assert.equal(view.state().inPageEnabled, undefined);
+  assert.equal(view.state().conversationTone, 'Gpt_62_Sol_Reasoning');
+  assert.equal(store.data.selectedTone, 'Gpt_5_5_Reasoning');
+  await view.callbacks.onConversationSelect('Gpt_6_Sol_Reasoning'); await settle();
+  assert.deepEqual(clone(store.data.conversationTones), {});
+  assert.equal(view.state().conversationTone, null);
+  // Outside a known conversation there is nothing to save against.
+  const outside = createStore();
+  await popup(outside, { ...inChat, conversation: null }).callbacks.onConversationSelect('Gpt_62_Sol_Reasoning'); await settle();
+  assert.equal(outside.data.conversationTones, undefined);
 });
 test('popup startup resolves changed and unchanged settings independently', async () => {
   const store = createStore(); let resolve;

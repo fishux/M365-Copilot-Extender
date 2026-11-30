@@ -102,8 +102,7 @@
     const versionText = /** @type {HTMLElement} */ (card.querySelector(".version"));
     if (typeof version === "string") {
       versionText.textContent = `v${version}`; versionText.hidden = false;
-      const build = globalThis.M365ExtenderCore?.BUILD;
-      versionText.title = `Version ${version}${typeof build === "string" ? ` · build ${build}` : ""}`;
+      versionText.title = `Version ${version} · build ${core.BUILD}`;
     }
     root.append(card);
     /** @type {(selector: string) => HTMLElement} */
@@ -115,7 +114,7 @@
       const pick = document.createElement("button"); pick.type = "button"; pick.className = "pick"; pick.setAttribute("role", "radio");
       const mark = document.createElement("span"); mark.className = "mark"; mark.setAttribute("aria-hidden", "true");
       const badge = document.createElement("span"); badge.className = "badge"; badge.textContent = `[${model.badge}]`;
-      const name = document.createElement("span"); name.className = "name"; name.textContent = model.menuLabel;
+      const name = document.createElement("span"); name.className = "name"; name.textContent = model.label;
       const tag = document.createElement("span"); tag.className = "tag";
       pick.append(mark, badge, name, tag);
       // Choosing a model keeps this chat on it until another is chosen.
@@ -184,7 +183,7 @@
       find(".error").hidden = !state.error;
       find(".error").textContent = state.error || "";
 
-      const knownPaidCap = sent?.knownPaidCap && observed.scenario !== "OfficeWebIncludedCopilot";
+      const knownCap = !!sent?.budgetPrefix && observed.scenario !== "OfficeWebIncludedCopilot";
       // Allowances are saved across tabs, so they show even outside Copilot.
       // Every model with a reported budget gets its own row; the chat's model is
       // marked, and also shown before its first reading when it has a known cap.
@@ -192,7 +191,7 @@
       for (const { model: rowModel, row, mark, cells, at } of allowanceRows) {
         const rowQuota = core.allowanceFor(rowModel.tone, observed.metering);
         const current = rowModel.tone === sent?.tone;
-        row.hidden = !(rowQuota || (current && connected && knownPaidCap));
+        row.hidden = !(rowQuota || (current && connected && knownCap));
         row.classList.toggle("current", current);
         mark.textContent = current ? "›" : "";
         row.title = current ? `${rowModel.label}: the model this chat uses` : rowModel.label;

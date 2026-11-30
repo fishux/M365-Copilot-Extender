@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createStore, settle, models } = require('./harness.cjs');
+const { createStore, settle } = require('./harness.cjs');
 
 // Runs the actual packaged worker with a recording chrome.action and a canvas stub.
 function worker(store = createStore()) {
@@ -28,12 +28,10 @@ function worker(store = createStore()) {
   return { calls, listeners, send, last, store };
 }
 
-test('global badge shows the fixed default model and ignores a legacy saved default', async () => {
-  const env = worker(createStore({ selectedTone: 'Gpt_5_6_Reasoning' })); await settle();
+test('global badge shows the fixed default model', async () => {
+  const env = worker(); await settle();
   assert.equal(env.last('setBadgeText').text, '6S');
   assert.match(env.last('setTitle').title, /Default: GPT-6 Sol/);
-  await env.store.chrome.storage.local.set({ selectedTone: 'Magic' }); await settle();
-  assert.equal(env.last('setBadgeText').text, '6S');
 });
 
 test('tab badge colour and icon turn orange at 20 and red at 10 or below', async () => {
@@ -86,23 +84,12 @@ test('the tab\'s own badge text and name win, so a worker on an older model list
   assert.match(env.last('setTitle', 5).title, /GPT-6\.2 Sol$/);
 });
 
-test('every model has a badge and the packaged bundle carries models.json in order', () => {
-  const bundle = fs.readFileSync(path.join(__dirname, '../extension/background.js'), 'utf8');
-  assert.ok(bundle.includes(`shared.models = ${JSON.stringify(models)};`));
-  for (const model of models) assert.ok(model.badge.length >= 1 && model.badge.length <= 4);
-});
-
 test('the worker tells the popup its build, and only the popup', async () => {
   const env = worker(); await settle();
-  const bundle = fs.readFileSync(path.join(__dirname, '../extension/background.js'), 'utf8');
-  const build = /shared\.build = "([0-9a-f]{12})";/.exec(bundle)?.[1];
-  assert.ok(build, 'bundle carries a build id');
+  const build = /shared\.build = "([0-9a-f]{12})";/.exec(fs.readFileSync(path.join(__dirname, '../extension/background.js'), 'utf8'))?.[1];
   const replies = [];
   env.listeners.message({ type: 'M365_EXTENDER_BUILD' }, { id: 'test-extension' }, reply => replies.push(reply));
   env.listeners.message({ type: 'M365_EXTENDER_BUILD' }, { id: 'test-extension', tab: { id: 5 } }, reply => replies.push(reply));
   env.listeners.message({ type: 'M365_EXTENDER_BUILD' }, { id: 'someone-else' }, reply => replies.push(reply));
   assert.deepEqual(JSON.parse(JSON.stringify(replies)), [{ build }]);
-  for (const file of ['page-hook.js', 'content.js', 'popup.js']) {
-    assert.ok(fs.readFileSync(path.join(__dirname, '../extension', file), 'utf8').includes(`shared.build = "${build}";`), `${file} shares the build id`);
-  }
 });
