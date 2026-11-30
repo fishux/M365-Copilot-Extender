@@ -75,6 +75,17 @@ test('a Work IQ tab adds W to the badge and its tooltip', async () => {
   assert.equal(env.last('setBadgeText', 5).text, '6S');
 });
 
+test('the tab\'s own badge text and name win, so a worker on an older model list still shows a new model', async () => {
+  const env = worker(); await settle();
+  env.send({ type: 'M365_EXTENDER_TAB', tone: 'Gpt_99_Sol_Reasoning', badge: '9.9S', label: 'GPT-9.9 Sol', remaining: 37 }); await settle();
+  assert.equal(env.last('setBadgeText', 5).text, '9.9S');
+  assert.match(env.last('setTitle', 5).title, /GPT-9\.9 Sol · 37 messages left$/);
+  // Anything too long or not plain text falls back to the worker's own list.
+  env.send({ type: 'M365_EXTENDER_TAB', tone: 'Gpt_62_Sol_Reasoning', badge: '<b>long</b>', label: 42, remaining: null }); await settle();
+  assert.equal(env.last('setBadgeText', 5).text, '6.2S');
+  assert.match(env.last('setTitle', 5).title, /GPT-6\.2 Sol$/);
+});
+
 test('every model has a badge and the packaged bundle carries models.json in order', () => {
   const bundle = fs.readFileSync(path.join(__dirname, '../extension/background.js'), 'utf8');
   assert.ok(bundle.includes(`shared.models = ${JSON.stringify(models)};`));

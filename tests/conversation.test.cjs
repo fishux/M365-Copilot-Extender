@@ -132,9 +132,9 @@ test('the tab reports its effective model and lowest allowance for the toolbar',
   const socket = new env.main.WebSocket(at(A)); socket.send(chat()); await flush();
   reply(socket, { throttling: { metering: { GPT61SolQueryDaily: { remainingAllowance: 18 }, GPT61SolQueryWeekly: { remainingAllowance: 9 } } } });
   await flush();
-  assert.deepEqual(store.tabMessages.at(-1), { type: 'M365_EXTENDER_TAB', tone: 'Gpt_61_Sol_Reasoning', remaining: 9, workIQ: false });
+  assert.deepEqual(store.tabMessages.at(-1), { type: 'M365_EXTENDER_TAB', tone: 'Gpt_61_Sol_Reasoning', badge: '6.1S', label: 'GPT-6.1 Sol', remaining: 9, workIQ: false });
   await store.chrome.storage.local.set({ conversationTones: { [keyOf(A)]: { tone: 'Magic', at: 3 } } }); await flush();
-  assert.deepEqual(store.tabMessages.at(-1), { type: 'M365_EXTENDER_TAB', tone: 'Magic', remaining: null, workIQ: false });
+  assert.deepEqual(store.tabMessages.at(-1), { type: 'M365_EXTENDER_TAB', tone: 'Magic', badge: 'A', label: 'Auto', remaining: null, workIQ: false });
 });
 
 function popup(store, snapshot) {
@@ -186,7 +186,7 @@ test('a popup snapshot carries the build and re-sends the toolbar state', async 
   const before = store.tabMessages.length;
   assert.equal(content.snapshot().build, 'source');
   const sent = store.tabMessages.slice(before);
-  assert.deepEqual(sent.at(-1), { type: 'M365_EXTENDER_TAB', tone: 'Gpt_62_Sol_Reasoning', remaining: null, workIQ: false });
+  assert.deepEqual(sent.at(-1), { type: 'M365_EXTENDER_TAB', tone: 'Gpt_62_Sol_Reasoning', badge: '6.2S', label: 'GPT-6.2 Sol', remaining: null, workIQ: false });
 });
 
 // Copilot's own model menu puts its choice in each request's tone.

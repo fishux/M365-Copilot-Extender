@@ -215,7 +215,11 @@
     const chosen = effectiveTone(name);
     const workIQ = workIQFor(name) === true;
     const tone = core.requestFor(chosen, workIQ)?.model.tone ?? chosen;
-    const message = { type: "M365_EXTENDER_TAB", tone, remaining: core.lowestAllowance(tone, account.metering), workIQ };
+    // The badge text and name go too, so a worker still running an older model
+    // list (Chrome keeps it until the extension is reloaded) shows them anyway.
+    const model = core.modelFor(tone) ?? core.modelFor(core.DEFAULT_TONE);
+    const message = { type: "M365_EXTENDER_TAB", tone, badge: model?.badge, label: model?.label,
+      remaining: core.lowestAllowance(tone, account.metering), workIQ };
     const serialized = JSON.stringify(message);
     if (serialized === lastPublished && !force) return;
     lastPublished = serialized;
