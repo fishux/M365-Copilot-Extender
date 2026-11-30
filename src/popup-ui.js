@@ -17,6 +17,7 @@
     .card { width:340px; background:var(--bg); }
     .header { display:flex; justify-content:space-between; align-items:center; padding:8px 14px; background:var(--bar); border-bottom:1px solid var(--line); }
     .brand { color:var(--accent); text-decoration:none; } .author { color:var(--muted); }
+    .version { margin-left:6px; font-size:10px; color:var(--accent); opacity:.55; cursor:default; }
     .body { padding:10px 14px 12px; display:flex; flex-direction:column; gap:12px; }
     .status { display:flex; align-items:flex-start; gap:8px; margin:0; }
     .dot { width:7px; height:7px; margin-top:7px; border-radius:50%; background:var(--muted); flex:none; }
@@ -73,7 +74,7 @@
     card.className = "card";
     card.setAttribute("aria-label", "M365 Copilot Extender");
     // This template is static; server and saved values are set with textContent.
-    card.innerHTML = `<header class="header"><a class="brand" href="${REPO_URL}" target="_blank" rel="noopener">copilot extender</a><span class="author">fishux</span></header>
+    card.innerHTML = `<header class="header"><span><a class="brand" href="${REPO_URL}" target="_blank" rel="noopener">copilot extender</a><span class="version" hidden></span></span><span class="author">fishux</span></header>
       <div class="body">
       <p class="status" role="status" aria-live="polite"><span class="dot"></span><span class="status-text">Waiting for Copilot</span><span class="wiq" title="Sent through Copilot's Work IQ agent, which can use your Teams, Outlook and SharePoint content" hidden>[work iq]</span></p>
       <p class="error" role="alert" hidden></p>
@@ -96,6 +97,14 @@
       <footer class="footer"><span class="save-label">Loading saved choices…</span>
       <button type="button" class="chip toggle" aria-expanded="false" aria-controls="details">details <span class="arrow" aria-hidden="true">▾</span></button></footer>
       </div>`;
+    // The version on disk, so it is clear which update this popup comes from.
+    const version = (() => { try { return globalThis.chrome?.runtime?.getManifest?.()?.version; } catch { return undefined; } })();
+    const versionText = /** @type {HTMLElement} */ (card.querySelector(".version"));
+    if (typeof version === "string") {
+      versionText.textContent = `v${version}`; versionText.hidden = false;
+      const build = globalThis.M365ExtenderCore?.BUILD;
+      versionText.title = `Version ${version}${typeof build === "string" ? ` · build ${build}` : ""}`;
+    }
     root.append(card);
     /** @type {(selector: string) => HTMLElement} */
     const find = selector => /** @type {HTMLElement} */ (card.querySelector(selector));

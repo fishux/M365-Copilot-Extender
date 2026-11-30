@@ -2,7 +2,9 @@
 
 All notable changes to M365 Copilot Extender. Versions match `extension/manifest.json`.
 
-## Unreleased
+## 0.4.0 — 2026-11-30
+
+- **Version in the popup.** A small faded `v0.4.0` next to "copilot extender" shows which version is installed; hovering it shows the build id too.
 
 - **GPT-6.2 Sol.** Added `Gpt_62_Sol_Reasoning`, toolbar badge `6.2S`, with a usage counter from its `GPT62SolQuery*` budget. Upstream live probes (28 Nov 2026) confirm this budget is separate from GPT-6.1 Sol's; both are 40 a day and 75 a week.
 - **Shorter model list.** GPT-5.6, GPT-5.5 and GPT-6 Think deeper are no longer offered. A chat saved on one of them now uses the default, GPT-6 Sol. The list is GPT-6.2 Sol, GPT-6.1 Sol, GPT-6 Sol and Auto. GPT-6.2 Astra is left out for now: it is billed to Copilot credits.
