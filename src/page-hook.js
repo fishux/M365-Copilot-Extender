@@ -41,13 +41,13 @@
     const info = core.connectionInfo(socket.url);
     if (!info) return null;
     /** @type {SocketState} */
-    const state = { ...info, socketId: ++nextSocketId, tone: null, queue: [], timer: null };
+    const state = { ...info, socketId: ++nextSocketId, queue: [], timer: null };
     sockets.set(socket, state);
     emit("connection", { ...info, socketId: state.socketId });
     nativeAddEvent.call(socket, "message", event => {
       for (const frame of core.parseRecords(event.data)) {
         for (const metadata of core.readMetadata(frame)) {
-          emit("metadata", { ...metadata, ...tag(state), tone: state.tone });
+          emit("metadata", { ...metadata, ...tag(state) });
         }
         if (frame.type === 3 && typeof frame.error === "string") emit("warning", { code: "request-rejected", ...tag(state) });
       }
@@ -101,8 +101,7 @@
     const result = nativeSend.call(socket, rewritten.data);
     if (rewritten.chats) emit("request", { ...tag(state), workIQ: rewritten.workIQ });
     if (rewritten.tones.length) {
-      state.tone = rewritten.tones.at(-1) ?? null;
-      emit("applied", { ...tag(state), tone: state.tone, workIQ: rewritten.workIQ, menuTone: state.conversationId ? menuTones.get(state.conversationId) : null });
+      emit("applied", { ...tag(state), tone: rewritten.tones.at(-1), workIQ: rewritten.workIQ, menuTone: state.conversationId ? menuTones.get(state.conversationId) : null });
     }
     return result;
   }
@@ -136,7 +135,7 @@
     if (message.kind === "configure" && (core.modelFor(message.tone) || message.tone === null)) {
       selectedTone = core.modelFor(message.tone)?.tone ?? null;
       initialized = true;
-      emit("configured", { tone: selectedTone });
+      emit("configured");
       flushReady();
     }
     if (message.kind === "conversation") {

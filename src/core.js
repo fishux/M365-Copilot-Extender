@@ -33,15 +33,8 @@
   const RS = "\x1e";
   const CONVERSATION_ID = /^[0-9a-f][0-9a-f-]{15,63}$/i;
   const safeConversationId = value => typeof value === "string" && CONVERSATION_ID.test(value) ? value.toLowerCase() : null;
-  // Toolbar icon thresholds for the selected model's lowest remaining allowance.
-  const ALLOWANCE_LEVELS = Object.freeze({ warn: 20, critical: 10 });
-
-  /** @param {number | null} remaining @returns {"normal" | "warn" | "critical"} */
-  function allowanceLevel(remaining) {
-    if (remaining === null) return "normal";
-    if (remaining <= ALLOWANCE_LEVELS.critical) return "critical";
-    return remaining <= ALLOWANCE_LEVELS.warn ? "warn" : "normal";
-  }
+  /** Colour for a remaining allowance: orange at 20 or fewer, red at 10 or fewer. @param {number | null} remaining @returns {AllowanceLevel} */
+  const allowanceLevel = remaining => remaining === null ? "normal" : remaining <= 10 ? "critical" : remaining <= 20 ? "warn" : "normal";
 
   /** Keep only the newest entries of a saved per-conversation map. */
   const newest = entries => Object.fromEntries(Object.entries(entries)
@@ -110,8 +103,7 @@
   }
 
   // With Work IQ on, Copilot attaches its built-in agent to every chat request.
-  const WORK_IQ_AGENT = "bizchat-as-gpt-scenario";
-  const usesWorkIQ = request => Array.isArray(request?.gpts) && request.gpts.some(gpt => gpt?.id === WORK_IQ_AGENT);
+  const usesWorkIQ = request => Array.isArray(request?.gpts) && request.gpts.some(gpt => gpt?.id === "bizchat-as-gpt-scenario");
 
   /**
    * The model a request actually uses and the tone sent for it. The Work IQ
@@ -135,11 +127,9 @@
     });
   }
 
-  // Parses once and reports how many chat records were seen, so callers need
-  // not re-parse a (possibly large) prompt payload to detect chat requests.
-  // `tones` lists the model applied to each rewritten record; `workIQ` is true
-  // when any chat record was a Work IQ request. `tone` may be a function of the
-  // tone Copilot's own menu put in the record.
+  // Sets the tone of every chat record. `tone` may be a function of the tone
+  // Copilot's menu put in the record. Returns the models applied, the number of
+  // chat records seen and whether any was a Work IQ request.
   function rewrite(data, tone, workIQ = false) {
     const tones = [];
     let chats = 0, work = false;
@@ -177,13 +167,11 @@
   }
 
   /**
-   * A model's daily and weekly entries in a map keyed by metering key: the
-   * allowances themselves, or when each was last reported.
-   * GPT-6.1 Sol's and GPT-6.2 Sol's keys are documented. Other model-specific
-   * prefixes are only recognized if the server actually supplies them; they are
-   * never invented. No totals or reset schedules are inferred from a budget name.
+   * A model's daily and weekly entries in a map keyed by metering key (the
+   * allowances, or when each was reported). Only the model's own prefix with the
+   * exact Daily/Weekly suffix counts; case and underscores are ignored.
    */
-  function budgetEntries(tone, record) {
+  function allowanceFor(tone, record) {
     const model = modelFor(tone);
     if (!model?.budgetPrefix) return null;
     const normalize = key => key.replaceAll("_", "").toLowerCase();
@@ -196,29 +184,20 @@
     return daily === null && weekly === null ? null : { daily, weekly };
   }
 
-  const allowanceFor = (tone, metering) => budgetEntries(tone, metering);
-
   /** When a model's allowance was last reported (ms), or null if unknown. */
   function allowanceAt(tone, meteringAt) {
-    const times = budgetEntries(tone, meteringAt);
+    const times = allowanceFor(tone, meteringAt);
     const known = times ? [times.daily, times.weekly].filter(time => time !== null) : [];
     return known.length ? Math.max(...known) : null;
   }
 
   /**
-   * When each metering key was last reported. Saved data from before per-key
-   * times uses the one reading time it had.
-   * @param {unknown} raw @param {Record<string, number>} metering @param {number} fallback
+   * When each saved metering key was reported; a key without a time uses the
+   * reading's own time.
+   * @param {any} raw @param {Record<string, number>} metering @param {number} fallback
    */
-  function meteringTimes(raw, metering, fallback) {
-    const times = {};
-    const known = /** @type {Record<string, unknown>} */ (isRecord(raw) ? raw : {});
-    for (const key of Object.keys(metering)) {
-      const time = count(known[key]);
-      times[key] = time && time <= fallback ? time : fallback;
-    }
-    return times;
-  }
+  const meteringTimes = (raw, metering, fallback) => Object.fromEntries(Object.keys(metering)
+    .map(key => [key, count(raw?.[key]) || fallback]));
 
   /** Lowest reported allowance for a model, or null when none is known. */
   function lowestAllowance(tone, metering) {
@@ -258,7 +237,7 @@
   }
 
   globalThis.M365ExtenderCore = Object.freeze({ MODELS, DEFAULT_TONE, BUILD, newest, modelFor, nativeModelFor, safeMenuTone, connectionInfo, safeScenario,
-    safeConversationId, conversationFromPath, ALLOWANCE_LEVELS, allowanceLevel, lowestAllowance,
-    isChat, usesWorkIQ, requestFor, parseRecords, rewrite, parseMetering, allowanceFor, allowanceAt, meteringTimes, readMetadata, count, parseExpiry, conversationView,
+    safeConversationId, conversationFromPath, allowanceLevel, lowestAllowance,
+    isChat, requestFor, parseRecords, rewrite, parseMetering, allowanceFor, allowanceAt, meteringTimes, readMetadata, count, parseExpiry, conversationView,
     allowedOrigins: Object.freeze(allowedOrigins), allowedResults: Object.freeze([...allowedResults, "Other"]) });
 })();

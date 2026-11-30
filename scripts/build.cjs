@@ -1,7 +1,7 @@
 // Prebuild one self-contained script per runtime context. No shared script must
 // execute first, and the helpers live in a private lexical scope, not on window.
-// Also regenerates the model tables in README.md and docs/architecture.md from
-// src/models.json, so adding or removing a model is a one-file change.
+// Also regenerates the model table in README.md from src/models.json, so adding
+// or removing a model is a one-file change.
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -15,19 +15,15 @@ const localize = source => source
   .replaceAll('globalThis.M365ExtenderPanel', 'shared.panel');
 
 const models = JSON.parse(read('models.json'));
-const fields = { tone: 'string', label: 'string', menuLabel: 'string', badge: 'string', knownPaidCap: 'boolean', budgetEvidence: 'string' };
 if (!Array.isArray(models) || models.length === 0) throw new Error('src/models.json must list at least one model');
 for (const model of models) {
-  for (const [field, type] of Object.entries(fields)) {
-    if (typeof model[field] !== type) throw new Error(`models.json: ${model.tone || '?'} needs ${type} "${field}"`);
-  }
-  if (model.budgetPrefix !== null && typeof model.budgetPrefix !== 'string') throw new Error(`models.json: ${model.tone} budgetPrefix must be a string or null`);
-  if (model.workIQTone !== null && typeof model.workIQTone !== 'string') throw new Error(`models.json: ${model.tone} workIQTone must be a string or null`);
+  const bad = ['tone', 'label', 'badge'].find(field => typeof model[field] !== 'string')
+    ?? ['workIQTone', 'budgetPrefix'].find(field => model[field] !== null && typeof model[field] !== 'string');
+  if (bad) throw new Error(`models.json: ${model.tone || '?'} has an invalid "${bad}"`);
   if (model.badge.length > 4) throw new Error(`models.json: ${model.tone} badge must be at most 4 characters`);
 }
 if (new Set(models.map(model => model.tone.toLowerCase())).size !== models.length) throw new Error('models.json: duplicate tone');
 if (models.filter(model => model.default === true).length !== 1) throw new Error('models.json: exactly one model needs "default": true');
-if (models.some(model => 'default' in model && typeof model.default !== 'boolean')) throw new Error('models.json: "default" must be a boolean');
 // Work IQ requests for models without a Work IQ tone fall back to the default's.
 if (!models.find(model => model.default).workIQTone) throw new Error('models.json: the default model needs a workIQTone');
 
@@ -52,11 +48,9 @@ function replaceBlock(file, marker, content) {
   return source.replace(pattern, (_, start, end) => start + content + end);
 }
 const defaultModel = models.find(model => model.default);
-outputs['README.md'] = replaceBlock('README.md', 'models', table(['Selection', 'Badge', 'Requested tone', 'Work IQ tone'],
-  models.map(model => [model.default ? `${model.menuLabel} (default)` : model.menuLabel, `\`${model.badge}\``, code(model.tone),
-    model.workIQTone ? code(model.workIQTone) : `None: uses ${defaultModel.label}`])));
-outputs[path.join('docs', 'architecture.md')] = replaceBlock('docs/architecture.md', 'budgets', table(['Selected model', 'Budget prefix', 'Evidence'],
-  models.map(model => [model.label, code(model.budgetPrefix), model.budgetEvidence])));
+outputs['README.md'] = replaceBlock('README.md', 'models', table(['Model', 'Badge', 'Tone', 'Work IQ tone', 'Budget keys'],
+  models.map(model => [model.default ? `${model.label} (default)` : model.label, `\`${model.badge}\``, code(model.tone),
+    model.workIQTone ? code(model.workIQTone) : `None: uses ${defaultModel.label}`, model.budgetPrefix ? `\`${model.budgetPrefix}Daily/Weekly\`` : 'None'])));
 
 for (const [file, generated] of Object.entries(outputs)) {
   const target = path.join(root, file);
@@ -64,4 +58,4 @@ for (const [file, generated] of Object.entries(outputs)) {
     if (!fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== generated) throw new Error(`${file} is out of date. Run npm run build.`);
   } else fs.writeFileSync(target, generated);
 }
-console.log(checking ? 'Runtime bundles and model tables match their sources.' : `Built ${Object.keys(entries).length} self-contained runtime scripts and model tables.`);
+console.log(checking ? 'Runtime bundles and model table match their sources.' : `Built ${Object.keys(entries).length} self-contained runtime scripts and the model table.`);

@@ -1,42 +1,17 @@
-M365 Copilot Extender v0.4.0
+M365 Copilot Extender v0.4.1
 
-1. Extract this ZIP to a permanent folder on your Windows computer.
-2. In Google Chrome, open chrome://extensions and enable Developer mode.
-3. Click Load unpacked and choose the extracted folder containing manifest.json.
-4. Pin M365 Copilot Extender from Chrome's Extensions menu.
-5. Open or reload https://copilot.cloud.microsoft after installation.
+1. Extract this ZIP to a permanent folder.
+2. In Chrome, open chrome://extensions and turn on Developer mode.
+3. Click Load unpacked and choose the folder containing manifest.json.
+4. Pin M365 Copilot Extender, then reload https://copilot.cloud.microsoft.
 
-When updating, replace the files in the same folder, click Reload on the
-extension's card at chrome://extensions, then reload every Copilot tab.
+To update, replace the files in the same folder, click Reload on the
+extension's card, then reload every Copilot tab.
 
-Every chat starts on GPT-6 Sol, the fixed default. Send a message, then open
-the toolbar popup and click another model to switch the chat you are viewing.
-That chat stays on the model you chose in every tab and across browser
-restarts; other chats are not affected. Click GPT-6 Sol to return a chat
-to the default. Only a hash of the conversation ID is saved. No panel is
-displayed on Copilot.
+Every chat starts on GPT-6 Sol. Pick another model for a chat in the toolbar
+popup or in Copilot's own menu, and the chat stays on it in every tab and
+after a restart. The badge shows the tab's model and turns orange at 20 or
+fewer messages left, red at 10 or fewer. Allowances are what Copilot reports;
+missing values are unknown. Microsoft controls final routing.
 
-The popup's status line shows which model the last request was sent via. The
-"details" button shows the connection route, last request, response and origin.
-
-The toolbar badge shows the model a tab is using. The icon turns orange at
-20 or fewer remaining messages and red at 10 or fewer.
-
-Send a chat message to obtain usage allowances from Copilot's response.
-Numbers are remaining messages, not estimated totals. Missing values are unknown.
-Only models with documented or observed model-specific budgets show counters.
-The last reported allowances are saved and shared by every tab.
-
-The chat section shows reported message capacity and server expiry. Each chat's
-last readings are saved, so they show again in another tab or after a restart.
-Hover or keyboard-focus the expiry for its exact local timestamp. Expiry is not
-a guaranteed deletion date. Missing fields remain unknown.
-
-The extension requests the selected model; Microsoft controls final routing and
-account entitlements. It preserves the existing paid/included connection scenario.
-No automatic model fallback or quota-limit bypass is implemented.
-
-This extension has been tested with protocol and browser fixtures. Live
-validation in your own signed-in Copilot account is still required.
-
-Source and technical notes: https://github.com/fishux/M365-Copilot-Extender
+More: https://github.com/fishux/M365-Copilot-Extender
