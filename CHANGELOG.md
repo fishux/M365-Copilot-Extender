@@ -2,6 +2,12 @@
 
 All notable changes to M365 Copilot Extender. Versions match `extension/manifest.json`.
 
+## 0.5.0 — 2026-12-11
+
+- **Work IQ follows Copilot's switch at once.** The tab reads Copilot's own Work IQ switch, so flipping it updates the popup's dimmed models and the `W` badge straight away instead of when Copilot opens the next chat connection. What a request actually sends is still decided by the request itself.
+- **Optional: Work IQ off in new chats.** A popup checkbox (off by default) turns Copilot's Work IQ switch off once whenever a new chat opens with it on. It never acts in a chat that has messages or while the composer holds text, and if you turn Work IQ back on yourself it stays on until the page is reloaded.
+- **Snappier popup.** The Copilot tab tells an open popup when something changed, so it re-reads at once rather than on its 1.5 s poll. The details drawer shows whether the page switch was found.
+
 ## 0.4.1 — 2026-11-30
 
 - Leaner project with no change in behaviour: about half the tests and docs by size. Merged overlapping tests, dropped the hand-run browser preview, shortened the README, architecture and research notes, and removed unused code and model fields (`menuLabel`, `knownPaidCap`, `budgetEvidence`, GPT-6 Sol's guessed budget prefix).

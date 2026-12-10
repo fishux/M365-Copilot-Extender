@@ -21,6 +21,10 @@ A model picked on an unsent new chat waits in the tab and is saved when the firs
 
 **Work IQ.** A chat is Work IQ when its connection has `agent=work` or a request carries the `bizchat-as-gpt-scenario` agent. Such requests send the model's `workIQTone`, or the default's when it has none. The hook reports the model actually sent, so the popup and badge show the fallback.
 
+The isolated script also reads Copilot's own Work IQ switch: an element with a switch, checkbox or pressed role whose accessible name matches `Work IQ`. A `MutationObserver` (childList plus `aria-checked`/`aria-pressed`) and capture-phase `click`/`change` listeners re-read it, with reads coalesced to one per 100 ms. Once it is found, ordinary page updates cost one `isConnected` check. The switch decides Work IQ only for an unsent new chat, where Copilot's new connection may not exist yet; a sent chat keeps what its requests showed. With `workIQOff` saved as true, a new chat whose switch is on gets one `click()` after 350 ms of stable state. It is skipped when the page shows a conversation or the composer holds text, and after a trusted user click on the switch for the rest of the page's life. Navigation to a new chat re-arms it, at most three times per page.
+
+The tab nudges an open popup with a data-free `M365_EXTENDER_TAB_CHANGED` message (at most every 150 ms), and the popup re-reads that tab's snapshot. The 1.5 s poll remains as a fallback.
+
 ## Readings
 
 The hook reads type `2` final items and type `1` `update` arguments. It forwards only valid non-negative integer allowances, known result and origin values, message counts and a normalised expiry. Prompts, replies and URLs never cross the bridge.

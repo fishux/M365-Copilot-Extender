@@ -28,6 +28,7 @@ To add or remove a model, edit [`src/models.json`](src/models.json) (exactly one
 - **Choosing a model.** Click a row in the popup to switch the chat you're viewing, including a new chat before its first message. Clicking the default returns the chat to it. Changing the model in Copilot's own menu does the same; whichever changed last wins. A new chat with no popup choice takes the menu's model, except Auto, where Copilot's menu starts. Models the extension doesn't offer are ignored.
 - **What changes.** Only `arguments[0].tone` on Chathub chat requests. Every other field, the paid/included scenario and Work IQ's agent are left alone. Microsoft controls final routing, so the requested tone and the reply's `contentOrigin` don't prove which model answered.
 - **Work IQ.** Work IQ attaches an agent that ignores the `*_Reasoning` tones and falls back to GPT-5. So Work IQ chats send the model's Work IQ tone, and models without one are sent as GPT-6 Sol. The popup dims those models and the badge reads `6SW`.
+- **Work IQ switch.** Copilot starts with Work IQ on, and there is no URL or per-user setting to change that (only tenant policies). The tab reads Copilot's own switch, so the popup and badge follow it as soon as it flips. Tick **work iq off in new chats** in the popup to have the extension turn the switch off once in each new chat. It skips chats with messages and a composer with text in it, and turning Work IQ back on yourself keeps it on until the page reloads. The switch is found by its accessible name ("Work IQ"); the details drawer shows `switch not found` if Copilot's page changes.
 
 ## Usage allowances
 
@@ -41,7 +42,7 @@ The chat section shows the server's message capacity (highlighted at 90%) and ex
 
 ## Privacy
 
-The only permission is `storage`, and the scripts run only on `https://copilot.cloud.microsoft/*`. There are no network requests, analytics or remote code. Only a SHA-256 hash of each conversation ID is saved, with the chat's model and last readings (2,000 most recent chats). Prompts, replies, tokens and socket URLs are never forwarded or saved. Scripts on the Copilot page can observe the page bridge, so it isn't a security boundary. See the [architecture notes](docs/architecture.md).
+The only permission is `storage`, and the scripts run only on `https://copilot.cloud.microsoft/*`. There are no network requests, analytics or remote code. Only a SHA-256 hash of each conversation ID is saved, with the chat's model and last readings (2,000 most recent chats). Prompts, replies, tokens and socket URLs are never forwarded or saved. Apart from the opt-in Work IQ setting, the extension never clicks or changes anything on the page. Scripts on the Copilot page can observe the page bridge, so it isn't a security boundary. See the [architecture notes](docs/architecture.md).
 
 ## Troubleshooting
 

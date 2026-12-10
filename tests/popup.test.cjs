@@ -4,17 +4,19 @@ const vm = require('node:vm');
 const { load, settle, createStore, clone } = require('./harness.cjs');
 
 function popup(store, snapshot, workerReply = { build: 'source' }) {
-  let callbacks, state;
-  const runtime = { ...store.chrome.runtime, async sendMessage(message) { assert.equal(message.type, 'M365_EXTENDER_BUILD'); return await workerReply; } };
+  let callbacks, state, onMessage;
+  const runtime = { ...store.chrome.runtime, onMessage: { addListener(listener) { onMessage = listener; } }, async sendMessage(message) { assert.equal(message.type, 'M365_EXTENDER_BUILD'); return await workerReply; } };
   const chrome = { ...store.chrome, runtime, tabs: { async query() { return [{ id: 7 }]; }, async sendMessage(id, message) {
     assert.equal(id, 7); assert.equal(message.type, 'M365_EXTENDER_SNAPSHOT'); return await snapshot;
   } } };
+  const timers = [];
   const context = vm.createContext({ chrome, document: { getElementById() { return {}; } }, setInterval() {},
-  });
+    setTimeout(fn) { timers.push(fn); return timers.length; } });
   load(context, 'core.js');
   context.M365ExtenderPanel = { mount(host, handlers) { callbacks = handlers; return { update(next) { state = clone(next); } }; } };
   load(context, 'popup.js');
-  return { callbacks, chrome, state: () => state };
+  const runTimers = () => { for (const fn of timers.splice(0)) fn(); };
+  return { callbacks, chrome, runTimers, state: () => state, notify: (message, tab) => onMessage(message, { id: store.chrome.runtime.id, tab }) };
 }
 const KEY = 'a'.repeat(32);
 const inChat = { build: 'source', hookReady: true, observed: { scenario: 'OfficeWebPaidCopilot', metering: { GPT61SolQueryDaily: 6 }, quotaAt: 100 }, conversation: { key: KEY } };
@@ -72,4 +74,18 @@ test('popup warns when the toolbar worker or the Copilot tab runs another build'
   // Away from Copilot only the worker matters.
   const offTab = popup(createStore(), Promise.reject(new Error('No tab'))); await settle();
   assert.equal(offTab.state().outdated, '');
+});
+test('popup re-reads its tab when that tab reports a change, and saves the Work IQ setting', async () => {
+  let snapshot = { ...inChat, workIQSwitch: 'on', observed: { ...inChat.observed, workIQ: true } };
+  const store = createStore(); const view = popup(store, { then: (resolve) => resolve(snapshot) }); await settle();
+  assert.equal(view.state().observed.workIQ, true); assert.equal(view.state().workIQSwitch, 'on');
+  snapshot = { ...snapshot, workIQSwitch: 'off', observed: { ...inChat.observed, workIQ: false } };
+  // Another tab's notice is ignored; the active tab's triggers a re-read.
+  view.notify({ type: 'M365_EXTENDER_TAB_CHANGED' }, { id: 8 }); view.runTimers(); await settle();
+  assert.equal(view.state().workIQSwitch, 'on');
+  view.notify({ type: 'M365_EXTENDER_TAB_CHANGED' }, { id: 7 }); view.runTimers(); await settle();
+  assert.equal(view.state().observed.workIQ, false); assert.equal(view.state().workIQSwitch, 'off');
+  assert.equal(view.state().workIQOff, false);
+  await view.callbacks.onWorkIQOffChange(true); await settle();
+  assert.equal(store.data.workIQOff, true); assert.equal(view.state().workIQOff, true);
 });

@@ -62,12 +62,14 @@
     .footer { display:flex; align-items:center; justify-content:space-between; padding-top:8px; border-top:1px solid var(--line); }
     .save-label { color:var(--muted); font-size:11px; }
     .toggle { display:flex; align-items:center; gap:6px; }
+    .option { display:flex; align-items:center; gap:6px; margin:6px 0 0; color:var(--muted); font-size:11px; cursor:pointer; }
+    .option input { margin:0; accent-color:var(--accent); }
     @media(prefers-color-scheme:dark) { :host { --bg:#0d1117; --bar:#161b22; --line:#30363d; --soft:#21262d; --ink:#e6edf3; --muted:#8b949e;
       --good:#7ee787; --low:#f2cc60; --critical:#ff7b72; --accent:#79c0ff; --hover:#161e29; --current:#1f2937; --warn-bg:#19160d; --warn-line:#5c4a17; } }
     @media(prefers-reduced-motion:reduce) { * { transition:none !important; } }
   `;
 
-  function mount(host, { onConversationSelect }) {
+  function mount(host, { onConversationSelect, onWorkIQOffChange }) {
     const root = host.attachShadow({ mode: "open" });
     const style = document.createElement("style"); style.textContent = css; root.append(style);
     const card = document.createElement("section");
@@ -83,7 +85,8 @@
       <p class="note pending" hidden>Send a message to check your allowance.</p></section>
       <p class="warning box" hidden></p>
       <section aria-label="Models">
-      <div class="models" role="radiogroup" aria-label="Model for this chat"></div></section>
+      <div class="models" role="radiogroup" aria-label="Model for this chat"></div>
+      <label class="option" title="When a new chat opens with Copilot's Work IQ switch on, turn it off once, so every model is available. Turning it back on yourself keeps it on until the page is reloaded."><input type="checkbox" class="wiq-off"> work iq off in new chats</label></section>
       <section class="conversation-info" aria-label="This conversation" hidden><h2 class="heading"># chat</h2>
       <div class="line"><span class="key">model</span><span class="chat-model"></span></div>
       <div class="line"><span class="key">capacity</span><span class="capacity-track" role="meter" aria-label="Conversation messages used" aria-valuemin="0" hidden><span class="capacity-fill"></span></span><span class="capacity-count">Awaiting reply</span></div>
@@ -140,6 +143,8 @@
       find(".allowances").append(row);
       allowanceRows.push({ model, row, mark, cells, at });
     }
+    const workIQOff = /** @type {HTMLInputElement} */ (find(".wiq-off"));
+    workIQOff.addEventListener("change", () => onWorkIQOffChange(workIQOff.checked));
     const toggle = find(".toggle");
     toggle.addEventListener("click", () => {
       const open = toggle.getAttribute("aria-expanded") !== "true";
@@ -179,6 +184,8 @@
         tag.textContent = isDefault ? "default" : isActive ? "this chat" : "";
         tag.classList.toggle("selected", isActive && !isDefault);
       }
+      workIQOff.checked = state.workIQOff === true;
+      workIQOff.disabled = !state.loaded || state.saving;
       find(".save-label").textContent = state.saving ? "Saving…" : state.loaded ? "Saved per chat · all tabs" : "Loading saved choices…";
       find(".error").hidden = !state.error;
       find(".error").textContent = state.error || "";
@@ -241,8 +248,8 @@
 
       const scenario = { OfficeWebPaidCopilot: "Paid Copilot", OfficeWebIncludedCopilot: "Included Copilot", officeweb: "Work IQ" }[observed.scenario || ""] || "";
       find(".route-value").textContent = scenario || "Not observed";
-      find(".work-iq").textContent = observed.workIQ === undefined ? "Not observed"
-        : workIQ ? `On · ${sent?.workIQTone ?? "—"}` : "Off";
+      find(".work-iq").textContent = (observed.workIQ === undefined ? "Not observed"
+        : workIQ ? `On · ${sent?.workIQTone ?? "—"}` : "Off") + (connected ? ` · switch ${state.workIQSwitch ?? "not found"}` : "");
       find(".requested").textContent = core.modelFor(observed.appliedTone)?.label || "Not observed";
       find(".response").textContent = observed.result || "Not observed";
       find(".origin").textContent = observed.origin || "Not observed";

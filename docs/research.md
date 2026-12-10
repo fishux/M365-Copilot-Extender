@@ -29,6 +29,7 @@ Sources: `cramt/m365-copilot-proxy` (pinned at [`65905e8`](https://github.com/cr
 
 - Work IQ on: the URL has `agent=work` and `scenario=officeweb`, and requests carry `gpts: [{ id: "bizchat-as-gpt-scenario", source: "BuiltInAgents", … }]` plus connector controls. The model still travels in `tone`. Switching Work IQ starts a new chat.
 - With that agent attached, `*_Reasoning` tones fall back to GPT-5. Copilot's picker sends GPT-6 Sol as `Gpt_6_Sol_Chat` and Auto as `Magic`, and those work.
+- No URL parameter or per-user default for the switch is documented. Microsoft's MC1325422 says Work IQ is on by default, and the only controls are tenant policies (Dec 2026 search). Rewriting a Work IQ chat into a non-Work IQ one at the protocol level (dropping `agent=work` and the `bizchat-as-gpt-scenario` agent) is not attempted: a Work IQ chat's `officeweb` scenario has no known paid/included equivalent per account, and the page's UI would disagree with what was sent.
 - The picker also sends `Gpt_61_Sol_Reasoning` and `Gpt_62_Sol_Reasoning` with Work IQ on, but which backend serves them is unconfirmed. They are deferred, and are sent as GPT-6 Sol for now.
 
 ## Open
