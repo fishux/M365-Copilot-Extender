@@ -8,7 +8,6 @@
     /** @type {{ key: string } | null} */ conversation: null,
     /** An unsent new chat; its model is chosen before it has a conversation. @type {{ tone: string | null } | null} */ newChat: null,
     /** @type {string | null} */ conversationTone: null,
-    /** Turn Copilot's Work IQ switch off in each new chat (opt-in). */ workIQOff: false,
     /** Copilot's Work IQ switch as the tab last read it, or null if not found. @type {"on" | "off" | null} */ workIQSwitch: null,
     /** Set when the toolbar worker or the Copilot tab runs another build than this popup. */ outdated: "" };
   /** Builds reported by the worker and the tab; undefined until asked, null if unanswered. @type {{ worker?: string | null, tab?: string | null }} */
@@ -19,15 +18,11 @@
   let usage = null;
   /** @type {any} */
   let tabObserved = {};
-  const revisions = { conversationTones: 0, usage: 0, workIQOff: 0 };
+  const revisions = { conversationTones: 0, usage: 0 };
   /** @type {number | undefined} */
   let activeTabId;
   const panel = globalThis.M365ExtenderPanel.mount(/** @type {HTMLElement} */ (document.getElementById("panel")), {
-    onConversationSelect: tone => saveConversation(tone),
-    onWorkIQOffChange: on => change(async () => {
-      state.workIQOff = on; render();
-      await chrome.storage.local.set({ workIQOff: on });
-    }, "Could not save the Work IQ setting. Please try again.")
+    onConversationSelect: tone => saveConversation(tone)
   });
   const render = () => panel.update(state);
   /** Run one change with the rows locked, showing `failure` if it throws. */
@@ -75,7 +70,6 @@
   }
   function applySettings(settings) {
     if ("conversationTones" in settings) conversationTones = settings.conversationTones && typeof settings.conversationTones === "object" ? settings.conversationTones : {};
-    if ("workIQOff" in settings) state.workIQOff = settings.workIQOff === true;
     if ("usage" in settings) {
       const value = settings.usage;
       usage = value && typeof value === "object" && Number(value.quotaAt) > 0 && value.metering && typeof value.metering === "object"

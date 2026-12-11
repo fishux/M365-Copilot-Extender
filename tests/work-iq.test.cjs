@@ -32,7 +32,7 @@ test('a new chat follows Copilot\'s Work IQ switch at once, before any connectio
   // The popup is nudged to re-read, with no data in the nudge.
   env.timeout(150);
   assert.deepEqual(store.tabMessages.filter(message => message.type === 'M365_EXTENDER_TAB_CHANGED').at(-1), { type: 'M365_EXTENDER_TAB_CHANGED' });
-  // Without the setting the switch is only read, never clicked.
+  // Already off: nothing is clicked, and no other switch ever is.
   env.timeout(350);
   assert.equal(fake.toggle.clicks, 0); assert.equal(fake.other.clicks, 0);
 });
@@ -46,8 +46,8 @@ test('a sent chat keeps the Work IQ state its requests used, whatever the switch
   assert.equal(content.snapshot().observed.workIQ, true);
 });
 
-test('the opt-in setting turns Work IQ off once per new chat and respects the user turning it back on', async () => {
-  const store = createStore({ workIQOff: true }), env = environment(store), fake = fakePage(true);
+test('Work IQ is turned off once in a new chat, and turning it back on yourself stands', async () => {
+  const env = environment(), fake = fakePage(true);
   const content = env.addContent(fake.page); await flush(); env.timeout(0);
   env.timeout(350);
   assert.equal(fake.toggle.clicks, 1); assert.equal(fake.toggle.attrs['aria-checked'], 'false');
@@ -60,19 +60,13 @@ test('the opt-in setting turns Work IQ off once per new chat and respects the us
   assert.equal(content.snapshot().observed.workIQ, true);
 });
 
-test('the setting leaves the switch alone in an existing chat or while the composer holds text', async () => {
+test('Work IQ is left alone in an existing chat or while the composer holds text', async () => {
   const typed = fakePage(true); typed.boxes.push({ value: 'half-written prompt' });
-  const env = environment(createStore({ workIQOff: true }));
+  const env = environment();
   env.addContent(typed.page); await flush(); env.timeout(0); env.timeout(350);
   assert.equal(typed.toggle.clicks, 0);
   const inChat = fakePage(true);
-  const chatEnv = environment(createStore({ workIQOff: true }), { pathname: `/chat/conversation/${A}` });
+  const chatEnv = environment(createStore(), { pathname: `/chat/conversation/${A}` });
   chatEnv.addContent(inChat.page); await flush(); chatEnv.timeout(0); chatEnv.timeout(350);
   assert.equal(inChat.toggle.clicks, 0);
-  // Turning the setting on later acts on the new chat already open.
-  const later = fakePage(true), store = createStore(), laterEnv = environment(store);
-  laterEnv.addContent(later.page); await flush(); laterEnv.timeout(0); laterEnv.timeout(350);
-  assert.equal(later.toggle.clicks, 0);
-  await store.chrome.storage.local.set({ workIQOff: true }); laterEnv.timeout(350);
-  assert.equal(later.toggle.clicks, 1);
 });

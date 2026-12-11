@@ -113,14 +113,12 @@ interface PopupState {
   conversationTone: string | null;
   /** Warning when the worker or tab runs another build than the popup. */
   outdated: string;
-  /** Turn Copilot's Work IQ switch off in each new chat (opt-in, saved as workIQOff). */
-  workIQOff: boolean;
   /** Copilot's Work IQ switch as the tab last read it, or null if it wasn't found. */
   workIQSwitch: "on" | "off" | null;
 }
 
 interface Panel {
-  mount(host: HTMLElement, handlers: { onConversationSelect(tone: string | null): void; onWorkIQOffChange(on: boolean): void }): { update(state: PopupState): void };
+  mount(host: HTMLElement, handlers: { onConversationSelect(tone: string | null): void }): { update(state: PopupState): void };
 }
 
 declare var M365ExtenderModels: Model[];

@@ -75,7 +75,7 @@ test('popup warns when the toolbar worker or the Copilot tab runs another build'
   const offTab = popup(createStore(), Promise.reject(new Error('No tab'))); await settle();
   assert.equal(offTab.state().outdated, '');
 });
-test('popup re-reads its tab when that tab reports a change, and saves the Work IQ setting', async () => {
+test('popup re-reads its tab when that tab reports a change', async () => {
   let snapshot = { ...inChat, workIQSwitch: 'on', observed: { ...inChat.observed, workIQ: true } };
   const store = createStore(); const view = popup(store, { then: (resolve) => resolve(snapshot) }); await settle();
   assert.equal(view.state().observed.workIQ, true); assert.equal(view.state().workIQSwitch, 'on');
@@ -85,7 +85,4 @@ test('popup re-reads its tab when that tab reports a change, and saves the Work 
   assert.equal(view.state().workIQSwitch, 'on');
   view.notify({ type: 'M365_EXTENDER_TAB_CHANGED' }, { id: 7 }); view.runTimers(); await settle();
   assert.equal(view.state().observed.workIQ, false); assert.equal(view.state().workIQSwitch, 'off');
-  assert.equal(view.state().workIQOff, false);
-  await view.callbacks.onWorkIQOffChange(true); await settle();
-  assert.equal(store.data.workIQOff, true); assert.equal(view.state().workIQOff, true);
 });
