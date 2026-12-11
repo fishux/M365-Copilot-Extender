@@ -113,6 +113,8 @@ interface PopupState {
   conversationTone: string | null;
   /** Warning when the worker or tab runs another build than the popup. */
   outdated: string;
+  /** Copilot's Work IQ switch as the tab last read it, or null if it wasn't found. */
+  workIQSwitch: "on" | "off" | null;
 }
 
 interface Panel {

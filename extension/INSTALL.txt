@@ -1,4 +1,4 @@
-M365 Copilot Extender v0.4.1
+M365 Copilot Extender v0.5.1
 
 1. Extract this ZIP to a permanent folder.
 2. In Chrome, open chrome://extensions and turn on Developer mode.
@@ -13,5 +13,8 @@ popup or in Copilot's own menu, and the chat stays on it in every tab and
 after a restart. The badge shows the tab's model and turns orange at 20 or
 fewer messages left, red at 10 or fewer. Allowances are what Copilot reports;
 missing values are unknown. Microsoft controls final routing.
+
+Copilot's Work IQ switch is turned off in each new, empty chat. A chat you
+send with Work IQ on keeps it for good, including after a reload.
 
 More: https://github.com/fishux/M365-Copilot-Extender

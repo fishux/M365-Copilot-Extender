@@ -70,11 +70,13 @@ function environment(store = createStore(), { bundled = false, pathname = '/chat
   const main = world(); main.WebSocket = FakeSocket;
   if (bundled) loadBundle(main, 'page-hook.js');
   else { load(main, 'core.js'); load(main, 'page-hook.js'); }
-  function addContent() {
+  // `page` may supply a fake document and MutationObserver; by default there is
+  // none, and the bridge must run without touching page DOM.
+  function addContent(page = {}) {
     const isolated = world();
+    Object.assign(isolated, page);
     let snapshotListener;
     isolated.chrome = { ...store.chrome, runtime: { ...store.chrome.runtime, onMessage: { addListener(listener) { snapshotListener = listener; } } } };
-    // No document is provided: the bridge must run without touching page DOM.
     if (bundled) loadBundle(isolated, 'content.js');
     else { load(isolated, 'core.js'); load(isolated, 'content.js'); }
     isolated.snapshot = () => { let result; snapshotListener({ type: 'M365_EXTENDER_SNAPSHOT' }, { id: store.chrome.runtime.id }, value => { result = clone(value); }); return result; };

@@ -5,7 +5,7 @@
 - **`page-hook.js`** runs at `document_start` in the page's MAIN world. It proxies the `WebSocket` constructor and wraps `send` for `wss://substrate.office.com/m365Copilot/Chathub/…` sockets only. It splits SignalR JSON payloads on `\x1e` and rewrites `tone` on type `1`/`4` `chat` records. Native constants, `instanceof`, subclassing and errors are kept.
 - **`content.js`** runs in the ISOLATED world. It holds storage, hashes conversation IDs, answers the hook with each chat's model, validates readings from the page, and tells the worker what to show.
 - **`background.js`** only sets the per-tab badge, title and icon (recoloured with `OffscreenCanvas`). It also tells the popup its build id.
-- **`popup.js`** with `popup-ui.js` is the toolbar popup. It renders in a shadow root, polls the active tab every 1.5 s while open, and is the only place a user choice is written.
+- **`popup.js`** with `popup-ui.js` is the toolbar popup. It renders in a shadow root, re-reads the active tab whenever the tab reports a change (with a 1.5 s poll as a fallback), and is the only place a user choice is written.
 
 `scripts/build.cjs` validates `src/models.json` and combines `src/core.js` with each entry point into four self-contained scripts in `extension/`. All four carry one build id. It also writes the README's model table. `npm run check` fails on stale output, mismatched versions, or a changed manifest scope.
 
@@ -20,6 +20,10 @@ A model picked on an unsent new chat waits in the tab and is saved when the firs
 **Copilot's menu.** The hook remembers the tone the menu put in each chat's last request. That memory is seeded from the saved `menuTone`, so it survives reloads. When the menu's tone changes to a known model, that model is sent and reported as `menu-choice`, and the isolated script saves it as if it came from the popup. An unchanged menu leaves the saved choice in charge, so the latest change wins. A new chat with no popup choice takes the menu's model unless it is `Magic`. GPT-6 Sol's menu tone is `Gpt_6_Sol_Chat`.
 
 **Work IQ.** A chat is Work IQ when its connection has `agent=work` or a request carries the `bizchat-as-gpt-scenario` agent. Such requests send the model's `workIQTone`, or the default's when it has none. The hook reports the model actually sent, so the popup and badge show the fallback.
+
+The isolated script also reads Copilot's own Work IQ switch: an element with a switch, checkbox or pressed role whose accessible name matches `Work IQ`. A `MutationObserver` (childList plus `aria-checked`/`aria-pressed`) and capture-phase `click`/`change` listeners re-read it, with reads coalesced to one per 100 ms. Once it is found, ordinary page updates cost one `isConnected` check. The switch decides Work IQ only for an unsent new chat, where Copilot's new connection may not exist yet; a sent chat keeps what its requests showed. Copilot starts new chats with Work IQ on, so a new chat whose switch is on gets one `click()` after 350 ms of stable state. It is skipped when the page shows a conversation (so a chat sent with Work IQ keeps it after a reload) or the composer holds text, and after a trusted user click on the switch for the rest of the page's life. Navigation to a new chat re-arms it, at most three times per page.
+
+The tab nudges an open popup with a data-free `M365_EXTENDER_TAB_CHANGED` message (at most every 150 ms), and the popup re-reads that tab's snapshot. The 1.5 s poll remains as a fallback.
 
 ## Readings
 

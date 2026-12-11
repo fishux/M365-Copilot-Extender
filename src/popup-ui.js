@@ -241,8 +241,8 @@
 
       const scenario = { OfficeWebPaidCopilot: "Paid Copilot", OfficeWebIncludedCopilot: "Included Copilot", officeweb: "Work IQ" }[observed.scenario || ""] || "";
       find(".route-value").textContent = scenario || "Not observed";
-      find(".work-iq").textContent = observed.workIQ === undefined ? "Not observed"
-        : workIQ ? `On · ${sent?.workIQTone ?? "—"}` : "Off";
+      find(".work-iq").textContent = (observed.workIQ === undefined ? "Not observed"
+        : workIQ ? `On · ${sent?.workIQTone ?? "—"}` : "Off") + (connected ? ` · switch ${state.workIQSwitch ?? "not found"}` : "");
       find(".requested").textContent = core.modelFor(observed.appliedTone)?.label || "Not observed";
       find(".response").textContent = observed.result || "Not observed";
       find(".origin").textContent = observed.origin || "Not observed";
