@@ -4,7 +4,7 @@ All notable changes to M365 Copilot Extender. Versions match `extension/manifest
 
 ## 0.5.1 — 2026-12-11
 
-- **Work IQ is off in new chats.** Copilot starts each new chat with Work IQ on, which limits the models it can use. The extension now turns the switch off once in each new chat. It never acts in a chat that has messages or while the composer holds text. If you turn Work IQ back on yourself, it stays on until the page is reloaded. (0.5.0, a test build, made this an opt-in popup checkbox.)
+- **Work IQ is off in new chats.** Copilot starts each new chat with Work IQ on, which limits the models it can use. The extension now turns the switch off once in each new, empty chat, and waits while the composer holds text. A chat with messages is never touched, so a chat sent with Work IQ keeps it for good, including after a reload. Turning Work IQ on yourself also leaves it on in further new chats in that tab until you reload. (0.5.0, a test build, made this an opt-in popup checkbox.)
 - **Work IQ follows Copilot's switch at once.** The tab reads Copilot's own Work IQ switch, so flipping it updates the popup's dimmed models and the `W` badge straight away instead of when Copilot opens the next chat connection. What a request actually sends is still decided by the request itself.
 - **Snappier popup.** The Copilot tab tells an open popup when something changed, so it re-reads at once rather than on its 1.5 s poll. The details drawer shows whether the page switch was found.
 
