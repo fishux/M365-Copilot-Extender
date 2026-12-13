@@ -79,10 +79,16 @@ test('popup re-reads its tab when that tab reports a change', async () => {
   let snapshot = { ...inChat, workIQSwitch: 'on', observed: { ...inChat.observed, workIQ: true } };
   const store = createStore(); const view = popup(store, { then: (resolve) => resolve(snapshot) }); await settle();
   assert.equal(view.state().observed.workIQ, true); assert.equal(view.state().workIQSwitch, 'on');
-  snapshot = { ...snapshot, workIQSwitch: 'off', observed: { ...inChat.observed, workIQ: false } };
+  assert.equal(view.state().copilotMenu, null);
+  // Copilot's menu changed too; an unknown model name from the tab is dropped.
+  snapshot = { ...snapshot, workIQSwitch: 'off', copilotMenu: 'Gpt_62_Sol_Reasoning', observed: { ...inChat.observed, workIQ: false } };
   // Another tab's notice is ignored; the active tab's triggers a re-read.
   view.notify({ type: 'M365_EXTENDER_TAB_CHANGED' }, { id: 8 }); view.runTimers(); await settle();
   assert.equal(view.state().workIQSwitch, 'on');
   view.notify({ type: 'M365_EXTENDER_TAB_CHANGED' }, { id: 7 }); view.runTimers(); await settle();
   assert.equal(view.state().observed.workIQ, false); assert.equal(view.state().workIQSwitch, 'off');
+  assert.equal(view.state().copilotMenu, 'Gpt_62_Sol_Reasoning');
+  snapshot = { ...snapshot, copilotMenu: 'Claude_Opus' };
+  view.notify({ type: 'M365_EXTENDER_TAB_CHANGED' }, { id: 7 }); view.runTimers(); await settle();
+  assert.equal(view.state().copilotMenu, null);
 });

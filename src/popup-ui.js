@@ -91,7 +91,7 @@
       <section class="no-tab" hidden><p class="note">Readings come from the active Copilot tab.</p></section>
       <a class="open-copilot" href="${COPILOT_URL}" target="_blank" rel="noopener" hidden>open m365 copilot ↗</a>
       <section class="details" id="details" aria-label="Connection details" hidden><h2 class="heading"># connection</h2>
-      <dl><div><dt>route</dt><dd class="route-value">Not observed</dd></div><div><dt>work iq</dt><dd class="work-iq">Not observed</dd></div><div><dt>request</dt><dd class="requested">Not observed</dd></div>
+      <dl><div><dt>route</dt><dd class="route-value">Not observed</dd></div><div><dt>work iq</dt><dd class="work-iq">Not observed</dd></div><div><dt>menu</dt><dd class="copilot-menu">Not found</dd></div><div><dt>request</dt><dd class="requested">Not observed</dd></div>
       <div><dt>response</dt><dd class="response">Not observed</dd></div><div><dt>origin</dt><dd class="origin">Not observed</dd></div></dl>
       <p class="disclaimer">Requests your selected model. Microsoft controls final routing; origin doesn't verify the backend model.</p></section>
       <footer class="footer"><span class="save-label">Loading saved choices…</span>
@@ -243,6 +243,11 @@
       find(".route-value").textContent = scenario || "Not observed";
       find(".work-iq").textContent = (observed.workIQ === undefined ? "Not observed"
         : workIQ ? `On · ${sent?.workIQTone ?? "—"}` : "Off") + (connected ? ` · switch ${state.workIQSwitch ?? "not found"}` : "");
+      // Copilot's own menu: a pick there becomes the chat's model, but a popup pick isn't shown there.
+      const menuModel = core.modelFor(state.copilotMenu);
+      find(".copilot-menu").textContent = !connected ? "Not observed" : !menuModel ? "Not found"
+        : menuModel === model ? menuModel.label : `${menuModel.label} · chat uses ${model?.label ?? "—"}`;
+      find(".copilot-menu").title = menuModel && menuModel !== model ? "Copilot's menu doesn't show a model picked in this popup. The chat uses the popup's model until you pick one in the menu." : "";
       find(".requested").textContent = core.modelFor(observed.appliedTone)?.label || "Not observed";
       find(".response").textContent = observed.result || "Not observed";
       find(".origin").textContent = observed.origin || "Not observed";

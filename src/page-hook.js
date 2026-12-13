@@ -24,6 +24,11 @@
   // New chats with no choice made in the popup: their first turn takes the menu's model.
   /** @type {Set<string>} */
   const menuDecides = new Set();
+  // A model picked in Copilot's menu that the isolated script already saved for
+  // the chat, as it saw the pick on the page. The menu change it causes at the
+  // next send is then not a new choice, so a popup choice made since still wins.
+  /** @type {Map<string, string>} */
+  const menuSettled = new Map();
   // Copilot's menu starts every new chat on Auto, so Auto there isn't a choice.
   const MENU_DEFAULT = "magic";
   /** @type {string | null} */
@@ -88,8 +93,10 @@
     menuTones.delete(id); menuTones.set(id, menuTone);
     for (const old of menuTones.keys()) { if (menuTones.size <= 200) break; menuTones.delete(old); }
     const model = core.nativeModelFor(native);
-    const changed = previous !== undefined ? previous !== menuTone : menuDecides.has(id) && menuTone !== MENU_DEFAULT;
-    menuDecides.delete(id);
+    const settled = menuSettled.get(id);
+    const changed = (previous !== undefined ? previous !== menuTone : menuDecides.has(id) && menuTone !== MENU_DEFAULT) &&
+      !(model && model.tone === settled);
+    menuDecides.delete(id); menuSettled.delete(id);
     if (!changed || !model || model.tone === saved) return saved;
     conversationTones.set(id, model.tone);
     emit("menu-choice", { ...tag(state), tone: model.tone });
@@ -146,6 +153,8 @@
       // The menu's last tone from an earlier page load, so a change made since is noticed.
       const menuTone = core.safeMenuTone(message.menuTone);
       if (menuTone && !menuTones.has(id)) menuTones.set(id, menuTone);
+      const settled = core.modelFor(message.menuSettled)?.tone;
+      if (settled) menuSettled.set(id, settled); else menuSettled.delete(id);
       flushReady();
     }
   });

@@ -2,6 +2,13 @@
 
 All notable changes to M365 Copilot Extender. Versions match `extension/manifest.json`.
 
+## 0.6.0 — 2026-12-13
+
+- **The popup follows Copilot's own model menu at once.** Picking a model in Copilot's menu now switches the chat in the popup and the toolbar badge straight away, instead of only when the next message is sent. This works in a new chat before its first message too. The details drawer has a `menu` row with the model Copilot's menu shows, and says when the chat uses a different one.
+- **Only your own picks count.** A model counts as chosen only when you click it (or press Enter or Space on it) in Copilot's menu. Copilot relabelling its menu by itself, for example when you open another chat, changes nothing. A disabled model, or one Copilot doesn't switch to, is ignored. Picking the model the menu already shows counts too, so it is a way back from a popup choice.
+- **The popup's choice still doesn't show in Copilot's menu.** Copilot's menu can keep showing another model than the popup after a popup pick. The popup's model is the one sent until you pick in the menu again; the `menu` row says so.
+- The check made when a message is sent stays as a fallback, for when Copilot's menu can't be read from the page.
+
 ## 0.5.1 — 2026-12-11
 
 - **Work IQ is off in new chats.** Copilot starts each new chat with Work IQ on, which limits the models it can use. The extension now turns the switch off once in each new, empty chat, and waits while the composer holds text. A chat with messages is never touched, so a chat sent with Work IQ keeps it for good, including after a reload. Turning Work IQ on yourself also leaves it on in further new chats in that tab until you reload. (0.5.0, a test build, made this an opt-in popup checkbox.)

@@ -9,6 +9,7 @@
     /** An unsent new chat; its model is chosen before it has a conversation. @type {{ tone: string | null } | null} */ newChat: null,
     /** @type {string | null} */ conversationTone: null,
     /** Copilot's Work IQ switch as the tab last read it, or null if not found. @type {"on" | "off" | null} */ workIQSwitch: null,
+    /** The model Copilot's own menu shows, as the tab last read it, or null if not found. @type {string | null} */ copilotMenu: null,
     /** Set when the toolbar worker or the Copilot tab runs another build than this popup. */ outdated: "" };
   /** Builds reported by the worker and the tab; undefined until asked, null if unanswered. @type {{ worker?: string | null, tab?: string | null }} */
   const builds = {};
@@ -124,13 +125,14 @@
       state.newChat = snapshot.newChat && typeof snapshot.newChat === "object" ? { tone: typeof snapshot.newChat.tone === "string" ? snapshot.newChat.tone : null } : null;
       builds.tab = typeof snapshot.build === "string" ? snapshot.build : null;
       state.workIQSwitch = snapshot.workIQSwitch === "on" || snapshot.workIQSwitch === "off" ? snapshot.workIQSwitch : null;
-    } catch { state.connected = false; state.hookReady = false; tabObserved = {}; state.conversation = null; state.newChat = null; state.workIQSwitch = null; delete builds.tab; }
+      state.copilotMenu = core.modelFor(snapshot.copilotMenu)?.tone ?? null;
+    } catch { state.connected = false; state.hookReady = false; tabObserved = {}; state.conversation = null; state.newChat = null; state.workIQSwitch = null; state.copilotMenu = null; delete builds.tab; }
     refreshOutdated();
     refreshConversation();
     refreshObserved();
     render();
   }
-  // The active Copilot tab says when it changed (Work IQ switched, a reply
+  // The active Copilot tab says when it changed (Work IQ switched, a model picked in its menu, a reply
   // arrived), so the popup re-reads it at once instead of on its next poll.
   /** @type {ReturnType<typeof setTimeout> | null} */
   let rereadTimer = null;

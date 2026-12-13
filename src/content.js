@@ -136,7 +136,8 @@
     // A new chat with no model picked in the popup takes the one picked in Copilot's own menu.
     const menuDecides = newChatIds.has(id) && !saved && !pendingChoice;
     const menuTone = slots.get(id)?.menuTone ?? (key ? state.readings[key]?.menuTone : undefined) ?? null;
-    post({ kind: "conversation", conversationId: id, tone: saved || chosen || null, menuDecides, menuTone });
+    // A menu change already saved from the page must not count again when the chat is sent.
+    post({ kind: "conversation", conversationId: id, tone: saved || chosen || null, menuDecides, menuTone, menuSettled: menuSettled.get(id) ?? null });
   }
 
   const answerAll = () => { for (const id of keys.keys()) answerHook(id); };
@@ -210,7 +211,9 @@
     return { build: core.BUILD, hookReady: state.hookReady, observed, conversation: key ? { key } : null,
       newChat: name ? null : { tone: pendingChoice?.tone || null },
       // Copilot's own Work IQ switch as last read from the page; null if it wasn't found.
-      workIQSwitch: workIQSwitch.on === undefined ? null : workIQSwitch.on ? "on" : "off" };
+      workIQSwitch: workIQSwitch.on === undefined ? null : workIQSwitch.on ? "on" : "off",
+      // The model Copilot's own menu shows; null if its button wasn't found.
+      copilotMenu: copilotMenu.tone };
   }
 
   // Keep the toolbar badge and icon in step with this tab.
@@ -334,16 +337,127 @@
     }, 350);
   }
 
-  function watchSwitch() {
+  /*
+   * Copilot's own model menu. Its button shows the chosen model's name, so the
+   * popup can show what the menu says as soon as it changes. Only a trusted
+   * click (or Enter/Space) on one of the menu's model items counts as a choice:
+   * Copilot also relabels the button by itself, for example when it opens a
+   * chat or starts a new one, and that must not overwrite a saved choice. The
+   * choice is taken once the button shows the picked model, or, if the button
+   * can't be found, when the picked item wasn't disabled. Like the switch, the
+   * menu is matched by accessible names and roles, never by class names.
+   */
+  const MENU_BUTTONS = 'button[aria-haspopup], [role="combobox"], button[aria-expanded]';
+  const MENU_ITEM_ROLES = new Set(["menuitem", "menuitemradio", "menuitemcheckbox", "option"]);
+  // A model menu button's name is short; longer names (a chat's title, say) aren't it.
+  const MAX_MENU_NAME = 60;
+  // How long a picked item waits for the button to show its model.
+  const MENU_CONFIRM = 800;
+  const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // "GPT-6.2 Sol" also matches "GPT 6.2 Sol" or "gpt-6.2-sol", but "GPT-6 Sol" never
+  // matches it. Letters may touch a label: an item's textContent runs its name into
+  // its description ("GPT-6.2 SolBest for…") with no space between.
+  const LABELS = core.MODELS.map(model => ({ model, pattern: new RegExp(
+    `(?<![0-9.])${model.label.split(/[\s-]+/).map(escapeRegExp).join("[\\s-]*")}(?![0-9.])`, "i") }));
+  /** The model a menu name names; the first mentioned when an item's description names others. @param {string} name */
+  function modelNamed(name) {
+    /** @type {Model | null} */
+    let found = null, index = Infinity;
+    for (const { model, pattern } of LABELS) {
+      const match = pattern.exec(name);
+      if (match && match.index < index) { found = model; index = match.index; }
+    }
+    return found;
+  }
+  /** @type {{ element: any, tone: string | null }} The menu button and the model it shows. */
+  const copilotMenu = { element: null, tone: null };
+  /** @type {{ tone: string, timer: ReturnType<typeof setTimeout> } | null} A picked menu item awaiting the button. */
+  let menuPick = null;
+  /** Conversations whose menu choice was saved here, so the hook doesn't count that menu change again at send. */
+  /** @type {Map<string, string>} */
+  const menuSettled = new Map();
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let menuScanTimer = null;
+
+  /** @param {any} element */
+  function menuButtonModel(element) {
+    const name = accessibleName(element).trim();
+    return name.length <= MAX_MENU_NAME ? modelNamed(name) : null;
+  }
+
+  function findMenu() {
+    if (copilotMenu.element?.isConnected && menuButtonModel(copilotMenu.element)) return copilotMenu.element;
+    for (const element of page()?.querySelectorAll?.(MENU_BUTTONS) || []) {
+      if (!MENU_ITEM_ROLES.has(element.getAttribute?.("role")) && menuButtonModel(element)) return element;
+    }
+    return null;
+  }
+
+  function readMenu() {
+    menuScanTimer = null;
+    const element = findMenu();
+    copilotMenu.element = element;
+    const tone = element ? menuButtonModel(element)?.tone ?? null : null;
+    if (menuPick && tone === menuPick.tone) takeMenuChoice(menuPick.tone);
+    if (tone === copilotMenu.tone) return;
+    copilotMenu.tone = tone;
+    publishTab();
+  }
+  const scheduleMenuRead = (delay = 100) => { menuScanTimer ??= setTimeout(readMenu, delay); };
+
+  /** The model item a trusted event picked in Copilot's menu, if any. @param {any} event */
+  function pickedItem(event) {
+    for (const node of event.composedPath?.() || [event.target]) {
+      if (!MENU_ITEM_ROLES.has(node?.getAttribute?.("role"))) continue;
+      if (node.getAttribute("aria-disabled") === "true") return null;
+      return modelNamed(accessibleName(node));
+    }
+    return null;
+  }
+
+  /** @param {string} tone */
+  function noteMenuPick(tone) {
+    if (menuPick) clearTimeout(menuPick.timer);
+    menuPick = { tone, timer: setTimeout(() => {
+      const pick = menuPick;
+      menuPick = null;
+      // A button that still shows another model means Copilot didn't take the pick.
+      if (pick && !(copilotMenu.element?.isConnected && copilotMenu.tone !== pick.tone)) takeMenuChoice(pick.tone);
+    }, MENU_CONFIRM) };
+    scheduleMenuRead(); setTimeout(() => scheduleMenuRead(), 300);
+  }
+
+  /** Save a model picked in Copilot's menu as if it was picked in the popup. @param {string} tone */
+  function takeMenuChoice(tone) {
+    if (menuPick) { clearTimeout(menuPick.timer); menuPick = null; }
+    const name = currentSlot();
+    if (name === null) {
+      pendingChoice = { tone };
+      for (const id of newChatIds) answerHook(id);
+    } else {
+      const key = isConversation(name) ? keys.get(name) : undefined;
+      if (!key || state.failed) return;
+      saveTone(key, tone);
+      menuSettled.set(name, tone);
+      for (const old of menuSettled.keys()) { if (menuSettled.size <= MAX_SLOTS) break; menuSettled.delete(old); }
+      answerHook(name);
+    }
+    publishTab();
+  }
+
+  function watchPage() {
     const doc = page();
     const Observer = /** @type {any} */ (globalThis).MutationObserver;
     if (!doc?.addEventListener || !Observer) return;
-    // Re-read when the switch may have appeared, re-rendered or flipped. Once
-    // found, ordinary page updates cost one isConnected check.
+    // Re-read when the switch or the menu button may have appeared, re-rendered
+    // or changed. Once both are found, ordinary page updates cost an
+    // isConnected check and, for the menu, a contains() per record.
     new Observer((/** @type {any[]} */ records) => {
-      if (workIQSwitch.element?.isConnected && !records.some(record => record.type === "attributes")) return;
-      scheduleRead();
-    }).observe(doc.documentElement || doc, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-checked", "aria-pressed"] });
+      if (!workIQSwitch.element?.isConnected || records.some(record => record.type === "attributes" && record.attributeName !== "aria-label")) scheduleRead();
+      const menu = copilotMenu.element;
+      if (!menu?.isConnected || records.some(record => menu.contains?.(record.target))) scheduleMenuRead();
+    }).observe(doc.documentElement || doc, { subtree: true, childList: true, characterData: true, attributes: true,
+      attributeFilter: ["aria-checked", "aria-pressed", "aria-label"] });
     // A checkbox's checked property changes without a mutation, so clicks and
     // keys re-read it too. A trusted click on the switch is the user's choice.
     const onInput = (/** @type {any} */ event) => {
@@ -352,11 +466,21 @@
         userTouchedSwitch = true;
         if (autoOffTimer) { clearTimeout(autoOffTimer); autoOffTimer = null; }
       }
+      const picked = event.isTrusted && event.type !== "change" ? pickedItem(event) : null;
+      if (picked) noteMenuPick(picked.tone);
       scheduleRead(); setTimeout(() => scheduleRead(), 400);
     };
     doc.addEventListener("click", onInput, true);
     doc.addEventListener("change", onInput, true);
+    // Menus pick with Enter or Space too, and not every menu turns that into a click.
+    doc.addEventListener("keydown", (/** @type {any} */ event) => {
+      if (event.isTrusted && (event.key === "Enter" || event.key === " ")) {
+        const picked = pickedItem(event);
+        if (picked) noteMenuPick(picked.tone);
+      }
+    }, true);
     scheduleRead(0);
+    scheduleMenuRead(0);
   }
 
   window.addEventListener("message", event => {
@@ -385,6 +509,7 @@
       sentSlots.add(name);
       adoptPendingChoice(name);
       newChatIds.delete(name);
+      menuSettled.delete(name);
       const observed = slot(name);
       const workIQ = message.workIQ === true;
       if (message.kind === "applied") {
@@ -551,7 +676,7 @@
     configure();
     answerAll();
   });
-  watchSwitch();
+  watchPage();
   post({ kind: "hello" });
   setTimeout(() => {
     if (!state.hookReady) state.tabWarning = "Extension hook unavailable. Reload Copilot after installing or updating.";

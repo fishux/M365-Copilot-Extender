@@ -115,6 +115,8 @@ interface PopupState {
   outdated: string;
   /** Copilot's Work IQ switch as the tab last read it, or null if it wasn't found. */
   workIQSwitch: "on" | "off" | null;
+  /** The model Copilot's own menu shows, as the tab last read it, or null if it wasn't found. */
+  copilotMenu: string | null;
 }
 
 interface Panel {
