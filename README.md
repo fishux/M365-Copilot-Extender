@@ -2,7 +2,7 @@
 
 A Chrome (Manifest V3) extension that keeps each [Microsoft 365 Copilot](https://copilot.cloud.microsoft) chat on the model you choose, and shows the usage allowances Copilot reports.
 
-Every chat starts on **GPT-6 Sol**. Pick another model for a chat in the toolbar popup or in Copilot's own model menu, and that chat stays on it in every tab and after a restart. Copilot's Work IQ switch is turned off in each new chat, so every model is available. The toolbar badge shows the tab's model and turns orange, then red, as its allowance runs low. Nothing is added to the Copilot page. See the [changelog](CHANGELOG.md) for what's new.
+Every chat starts on **GPT-6.2**, with Work IQ off. Pick another model for a chat in the toolbar popup, and that chat stays on it in every tab and after a restart. GPT-6.2 Sol and GPT-6.2 can also use Work IQ in a new chat. The popup decides both: Copilot's own model menu and Work IQ switch are overridden. The toolbar badge shows the tab's model and turns orange, then red, as its allowance runs low. Nothing is added to the Copilot page. See the [changelog](CHANGELOG.md) for what's new.
 
 ## Install
 
@@ -15,24 +15,23 @@ To update, replace the files in the same folder, click **Reload** on the extensi
 ## Models
 
 <!-- models:start (generated from src/models.json by npm run build) -->
-| Model | Badge | Tone | Work IQ tone | Budget keys |
+| Model | Badge | Tone | Work IQ | Budget keys |
 | --- | --- | --- | --- | --- |
-| GPT-6.2 Sol | `6.2S` | `Gpt_62_Sol_Reasoning` | None: uses GPT-6 Sol | `GPT62SolQueryDaily/Weekly` |
-| GPT-6.1 Sol | `6.1S` | `Gpt_61_Sol_Reasoning` | None: uses GPT-6 Sol | `GPT61SolQueryDaily/Weekly` |
-| GPT-6 Sol (default) | `6S` | `Gpt_6_Sol_Reasoning` | `Gpt_6_Sol_Chat` | None |
-| Auto | `A` | `Magic` | `Magic` | None |
+| GPT-6.2 Sol | `6.2S`, `62SW` | `Gpt_62_Sol_Reasoning` | Optional | `GPT62SolQueryDaily/Weekly` |
+| GPT-6.1 Sol | `6.1S` | `Gpt_61_Sol_Reasoning` | None: sent as GPT-6.2 in a Work IQ chat | `GPT61SolQueryDaily/Weekly` |
+| GPT-6.2 (default) | `6.2`, `6.2W` | `Gpt_62_Chat` | Optional | None |
 <!-- models:end -->
 
-To add or remove a model, edit [`src/models.json`](src/models.json) (exactly one entry has `"default": true`; badges are at most 4 characters) and run `npm run build`. Saved chats on a removed model fall back to the default.
+To add or remove a model, edit [`src/models.json`](src/models.json) (exactly one entry has `"default": true`, and it needs `"workIQ": true`; badges are at most 4 characters) and run `npm run build`. Saved chats on a removed model, such as GPT-6 Sol or Auto, fall back to the default.
 
-- **Choosing a model.** Click a row in the popup to switch the chat you're viewing, including a new chat before its first message. Clicking the default returns the chat to it. Changing the model in Copilot's own menu does the same; whichever changed last wins. A new chat with no popup choice takes the menu's model, except Auto, where Copilot's menu starts. Models the extension doesn't offer are ignored.
-- **What changes.** Only `arguments[0].tone` on Chathub chat requests. Every other field, the paid/included scenario and Work IQ's agent are left alone. Microsoft controls final routing, so the requested tone and the reply's `contentOrigin` don't prove which model answered.
-- **Work IQ.** Work IQ attaches an agent that ignores the `*_Reasoning` tones and falls back to GPT-5. So Work IQ chats send the model's Work IQ tone, and models without one are sent as GPT-6 Sol. The popup dims those models and the badge reads `6SW`.
-- **Work IQ off by default.** Copilot starts new chats with Work IQ on, and there is no URL or per-user setting to change that (only tenant policies). So the extension turns Copilot's switch off once in each new, empty chat, and waits while the composer holds text. A chat with messages is never touched: send one with Work IQ on and that chat keeps Work IQ for good, across reloads and tabs. Turning Work IQ on yourself also stops the extension switching it off in further new chats in that tab, until you reload it. The popup and badge follow the switch as soon as it flips.
+- **Choosing a model.** Click a row in the popup to switch the chat you're viewing, including a new chat before its first message. Clicking the default returns the chat to it. Copilot's own model menu is ignored: whatever it shows, the popup's model is sent.
+- **What changes.** Only `arguments[0].tone` on Chathub chat requests, plus Copilot's Work IQ switch in a new chat. Every other field, the paid/included scenario and Work IQ's agent are left alone. Microsoft controls final routing, so the requested tone and the reply's `contentOrigin` don't prove which model answered.
+- **Work IQ.** Work IQ attaches Copilot's agent that searches your work content (OneDrive, SharePoint, Outlook, Teams). The model's own tone is still sent: GPT-6.2 Sol and GPT-6.2 both answer as themselves with Work IQ on (checked 15 Dec 2026). The `work iq` button on those rows picks the model with Work IQ for a new chat, and the badge adds `W` (`62SW`, `6.2W`). GPT-6.1 Sol has no Work IQ option; picking it turns Work IQ off.
+- **The popup decides Work IQ.** Copilot starts new chats with Work IQ on, and there is no URL or per-user setting to change that (only tenant policies). So the extension sets Copilot's switch in each new, empty chat to the popup's choice (off unless chosen), and flips it back if it's changed in Copilot, up to four clicks per new chat. With no popup choice it waits while the composer holds text. Work IQ is fixed once a chat is sent: a chat keeps the Work IQ it started with, across reloads and tabs, and the button is greyed out. In a Work IQ chat, GPT-6.1 Sol is greyed out too; a chat already on it is sent as GPT-6.2. If a new chat goes out with other Work IQ than chosen, the popup says so.
 
 ## Usage allowances
 
-The popup's **# allowance** box has a row for each model with a budget (GPT-6.2 Sol and GPT-6.1 Sol). Each row shows the daily and weekly messages left and when Copilot last reported them, and `›` marks the current chat's model. The two budgets are separate; both start at 40 a day and 75 a week.
+The popup's **# allowance** box has a row for each model with a budget (GPT-6.2 Sol and GPT-6.1 Sol). Each row shows the daily and weekly messages left and when Copilot last reported them, and `›` marks the current chat's model. The two budgets are separate; both start at 40 a day and 75 a week. GPT-6.2 Sol spends its budget with Work IQ on too. GPT-6.2 has no budget: no reply has carried a key for it.
 
 - Numbers are what Copilot reports after a reply, never estimates. Missing means unknown, and zero stays visible. A reply may report only some budgets: on the included route, GPT-6.1 Sol's keys are absent. So each row keeps its own time, and rows older than five minutes are dimmed.
 - Allowances are per account, saved for every tab, and shown outside Copilot too. The badge turns orange at 20 or fewer and red at 10 or fewer.
@@ -42,12 +41,12 @@ The chat section shows the server's message capacity (highlighted at 90%) and ex
 
 ## Privacy
 
-The only permission is `storage`, and the scripts run only on `https://copilot.cloud.microsoft/*`. There are no network requests, analytics or remote code. Only a SHA-256 hash of each conversation ID is saved, with the chat's model and last readings (2,000 most recent chats). Prompts, replies, tokens and socket URLs are never forwarded or saved. The only thing the extension does on the page is click Copilot's Work IQ switch off in new chats. Scripts on the Copilot page can observe the page bridge, so it isn't a security boundary. See the [architecture notes](docs/architecture.md).
+The only permission is `storage`, and the scripts run only on `https://copilot.cloud.microsoft/*`. There are no network requests, analytics or remote code. Only a SHA-256 hash of each conversation ID is saved, with the chat's model and last readings (2,000 most recent chats). Prompts, replies, tokens and socket URLs are never forwarded or saved. The only thing the extension does on the page is click Copilot's Work IQ switch in new chats, to match the popup. Scripts on the Copilot page can observe the page bridge, so it isn't a security boundary. See the [architecture notes](docs/architecture.md).
 
 ## Troubleshooting
 
 - **Badge or model wrong after an update.** Chrome keeps running the old worker and page scripts until the extension is reloaded, while the popup is always read fresh. The popup warns when they differ. Reload the extension, then every Copilot tab.
-- **Work IQ stays on, or models stay dimmed after switching it off.** Open the popup's details drawer. If the work iq row ends in `switch not found`, Copilot's page has changed and the switch (found by its accessible name, "Work IQ") can't be read. Requests are still sent correctly; please open an issue.
+- **Work IQ doesn't follow the popup.** Open the popup's details drawer. If the work iq row ends in `switch not found`, Copilot's page has changed and the switch (found by its accessible name, "Work IQ") can't be read or set. The model is still sent correctly; please open an issue.
 - **Nothing changes at all.** Some Copilot clients send chats over StreamHub instead of Chathub; the extension doesn't intercept StreamHub yet.
 
 ## Development

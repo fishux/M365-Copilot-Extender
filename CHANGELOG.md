@@ -2,6 +2,13 @@
 
 All notable changes to M365 Copilot Extender. Versions match `extension/manifest.json`.
 
+## 0.7.0 — 2026-12-15
+
+- **Models: GPT-6.2 Sol, GPT-6.1 Sol and GPT-6.2.** GPT-6.2 (`Gpt_62_Chat`, badge `6.2`) is new and the default. It is the non-reasoning GPT-6.2 that Copilot's menu now lists, and spends no allowance. GPT-6 Sol and Auto are gone; chats saved on them use GPT-6.2.
+- **Work IQ is picked in the popup.** GPT-6.2 Sol and GPT-6.2 have a `work iq` button that uses Work IQ in a new chat. Both models answer as themselves with Work IQ on, so their own tone is sent instead of GPT-6 Sol's. The badge adds `W`: `62SW` and `6.2W`. GPT-6.1 Sol has no Work IQ option.
+- **The popup overrides Copilot.** Copilot's own model menu is ignored, and Copilot's Work IQ switch is set to the popup's choice in each new chat (off unless chosen) and flipped back if it's changed there. A chat sent with other Work IQ than chosen shows a warning. Before, the menu could switch the chat's model, and turning Work IQ on in Copilot stood.
+- GPT-6.2 Sol's allowance is still shown and spent with Work IQ on.
+
 ## 0.5.1 — 2026-12-11
 
 - **Work IQ is off in new chats.** Copilot starts each new chat with Work IQ on, which limits the models it can use. The extension now turns the switch off once in each new, empty chat, and waits while the composer holds text. A chat with messages is never touched, so a chat sent with Work IQ keeps it for good, including after a reload. Turning Work IQ on yourself also leaves it on in further new chats in that tab until you reload. (0.5.0, a test build, made this an opt-in popup checkbox.)

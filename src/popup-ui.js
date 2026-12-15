@@ -41,6 +41,10 @@
     .pick:disabled { cursor:default; } .models.locked .model-row:not(.active) { opacity:.6; }
     .models.locked .model-row:hover { background:none; } .models.locked .model-row.active:hover { background:var(--current); }
     .model-row.no-work-iq .pick { opacity:.5; }
+    .wiq-toggle { flex:none; height:22px; margin-right:4px; padding:0 6px; border:1px solid var(--line); border-radius:4px; background:none; color:var(--muted); font-size:11px; cursor:pointer; }
+    .wiq-toggle:hover:not(:disabled) { background:var(--hover); }
+    .wiq-toggle[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); background:var(--current); }
+    .wiq-toggle:disabled { cursor:default; opacity:.45; } .wiq-toggle[aria-pressed="true"]:disabled { opacity:.8; }
     .mark { width:14px; flex:none; color:var(--good); }
     .badge { width:56px; flex:none; color:var(--accent); } .name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .tag { color:var(--muted); font-size:11px; } .tag.selected { color:var(--low); }
@@ -67,7 +71,7 @@
     @media(prefers-reduced-motion:reduce) { * { transition:none !important; } }
   `;
 
-  function mount(host, { onConversationSelect }) {
+  function mount(host, { onConversationSelect, onWorkIQToggle }) {
     const root = host.attachShadow({ mode: "open" });
     const style = document.createElement("style"); style.textContent = css; root.append(style);
     const card = document.createElement("section");
@@ -107,7 +111,7 @@
     root.append(card);
     /** @type {(selector: string) => HTMLElement} */
     const find = selector => /** @type {HTMLElement} */ (card.querySelector(selector));
-    /** @type {{ tone: string, row: HTMLElement, pick: HTMLButtonElement, mark: HTMLElement, tag: HTMLElement }[]} */
+    /** @type {{ tone: string, row: HTMLElement, pick: HTMLButtonElement, mark: HTMLElement, tag: HTMLElement, wiq: HTMLButtonElement | null }[]} */
     const rows = [];
     for (const model of core.MODELS) {
       const row = document.createElement("div"); row.className = "model-row"; row.dataset.tone = model.tone;
@@ -120,8 +124,15 @@
       // Choosing a model keeps this chat on it until another is chosen.
       pick.addEventListener("click", () => onConversationSelect(model.tone));
       row.append(pick);
+      // Models with a Work IQ version get a toggle to use it in a new chat.
+      const wiq = model.workIQ ? document.createElement("button") : null;
+      if (wiq) {
+        wiq.type = "button"; wiq.className = "wiq-toggle"; wiq.textContent = "work iq";
+        wiq.addEventListener("click", () => onWorkIQToggle(model.tone));
+        row.append(wiq);
+      }
       find(".models").append(row);
-      rows.push({ tone: model.tone, row, pick, mark, tag });
+      rows.push({ tone: model.tone, row, pick, mark, tag, wiq });
     }
     // One allowance row per model with its own budget, so each model's counter
     // is read on its own line and never confused with another model's.
@@ -155,29 +166,41 @@
       // A chat's own selection overrides the default; new chats start on the default.
       const tone = state.conversationTone || state.tone;
       const model = core.modelFor(tone);
-      // Work IQ chats send each model's Work IQ tone; models without one use the default.
-      const workIQ = observed.workIQ === true;
-      const defaultLabel = core.modelFor(state.tone)?.label;
-      const sent = core.requestFor(tone, workIQ)?.model ?? model;
+      // An unsent new chat uses the Work IQ chosen here (the extension sets
+      // Copilot's switch to match); a sent chat keeps what its requests used.
+      const newChat = !state.conversation && state.newChat ? state.newChat : null;
+      const workIQ = newChat ? newChat.workIQ === true : observed.workIQ === true;
+      const sent = core.modelSent(tone, workIQ) ?? model;
       const selectable = !!(state.conversation || state.newChat);
       const locked = !state.loaded || state.saving || !selectable;
       find(".models").classList.toggle("locked", locked);
-      for (const { tone: rowTone, row, pick, mark, tag } of rows) {
+      for (const { tone: rowTone, row, pick, mark, tag, wiq } of rows) {
         const rowModel = core.modelFor(rowTone);
         const isDefault = rowTone === state.tone, isActive = rowTone === tone;
-        const noWorkIQ = workIQ && !rowModel?.workIQTone;
+        // A sent Work IQ chat can't use a model without Work IQ; a new chat just turns Work IQ off.
+        const noWorkIQ = !newChat && workIQ && !rowModel?.workIQ;
         row.classList.toggle("active", isActive);
-        // Work IQ supports GPT-6 Sol only; other models are dimmed, not hidden.
         row.classList.toggle("no-work-iq", noWorkIQ);
         mark.textContent = isActive ? "›" : "";
-        pick.disabled = locked;
+        pick.disabled = locked || noWorkIQ;
         pick.setAttribute("aria-checked", String(isActive));
         pick.setAttribute("aria-label", `${rowModel?.label}${isDefault ? ", default" : ""}${noWorkIQ ? ", not available with Work IQ" : ""}`);
         pick.title = !selectable ? "Open a chat to choose its model"
-          : noWorkIQ ? `${rowModel?.label} has no Work IQ version; this Work IQ chat would use ${defaultLabel}`
+          : noWorkIQ ? `${rowModel?.label} has no Work IQ version. Start a new chat without Work IQ to use it.`
+          : newChat && newChat.workIQ && !rowModel?.workIQ ? `Use ${rowModel?.label} in this new chat, without Work IQ`
           : `Use ${rowModel?.label} in this chat from now on`;
         tag.textContent = isDefault ? "default" : isActive ? "this chat" : "";
         tag.classList.toggle("selected", isActive && !isDefault);
+        if (wiq) {
+          const pressed = isActive && workIQ;
+          wiq.setAttribute("aria-pressed", String(pressed));
+          wiq.disabled = !state.loaded || state.saving || !newChat;
+          wiq.setAttribute("aria-label", `Work IQ with ${rowModel?.label}`);
+          wiq.title = !selectable ? "Open a new chat to choose Work IQ"
+            : !newChat ? `Work IQ is set when a chat starts${pressed ? " and is on in this one" : ""}. Start a new chat to change it.`
+            : pressed ? `Turn Work IQ off for this new chat`
+            : `Use ${rowModel?.label} with Work IQ, which can use your Teams, Outlook and SharePoint content`;
+        }
       }
       find(".save-label").textContent = state.saving ? "Saving…" : state.loaded ? "Saved per chat · all tabs" : "Loading saved choices…";
       find(".error").hidden = !state.error;
@@ -227,11 +250,11 @@
       }
       if (observed.result === "OutOfCredits") { text = "The last request reached a usage limit."; status = "critical"; }
       // Copilot refuses the GPT-6.x models to accounts without a Premium licence.
-      else if (observed.result === "ForbiddenRequest") { text = "Copilot refused this model for your licence. Try Auto."; status = "critical"; }
+      else if (observed.result === "ForbiddenRequest") { text = "Copilot refused this model: it needs a Premium licence."; status = "critical"; }
       else if (observed.result && observed.result !== "Success") { text = `Copilot response: ${observed.result}`; status = "warn"; }
       find(".status-text").textContent = text;
       // A quiet tag, like the model badges, when the last request went through Work IQ.
-      find(".wiq").hidden = !(connected && applied && workIQ);
+      find(".wiq").hidden = !(connected && (newChat ? workIQ : applied && workIQ));
       find(".dot").className = `dot ${status}`;
       find(".status").className = `status ${status}`;
       // An outdated copy of the extension explains a wrong badge or model, so it comes first.
@@ -241,8 +264,8 @@
 
       const scenario = { OfficeWebPaidCopilot: "Paid Copilot", OfficeWebIncludedCopilot: "Included Copilot", officeweb: "Work IQ" }[observed.scenario || ""] || "";
       find(".route-value").textContent = scenario || "Not observed";
-      find(".work-iq").textContent = (observed.workIQ === undefined ? "Not observed"
-        : workIQ ? `On · ${sent?.workIQTone ?? "—"}` : "Off") + (connected ? ` · switch ${state.workIQSwitch ?? "not found"}` : "");
+      find(".work-iq").textContent = (observed.workIQ === undefined ? "Not observed" : observed.workIQ ? "On" : "Off")
+        + (newChat ? ` · chosen ${workIQ ? "on" : "off"}` : "") + (connected ? ` · switch ${state.workIQSwitch ?? "not found"}` : "");
       find(".requested").textContent = core.modelFor(observed.appliedTone)?.label || "Not observed";
       find(".response").textContent = observed.result || "Not observed";
       find(".origin").textContent = observed.origin || "Not observed";

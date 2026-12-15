@@ -9,7 +9,7 @@ const meter = entries => core.parseMetering(Object.fromEntries(Object.entries(en
 
 test('rewrite sets every model\'s tone on types 1 and 4 and leaves everything else alone', () => {
   for (const model of core.MODELS) for (const type of [1, 4]) {
-    const result = core.rewrite(chat('Gpt_6_Sol_Reasoning', type), model.tone);
+    const result = core.rewrite(chat('Gpt_6_Sol_Chat', type), model.tone);
     const frame = JSON.parse(result.data.slice(0, -1));
     assert.equal(frame.arguments[0].tone, model.tone);
     assert.deepEqual(frame.arguments[0].message, { text: 'PRIVATE PROMPT' });
@@ -28,7 +28,7 @@ test('rewrite sets every model\'s tone on types 1 and 4 and leaves everything el
   assert.equal(core.rewrite(chat(), 'bogus').data, chat());
   assert.equal(core.rewrite(chat(), null).chats, 1);
   // An equivalent tone in any casing stays byte-identical.
-  assert.equal(core.rewrite(chat('magic'), 'Magic').data, chat('magic'));
+  assert.equal(core.rewrite(chat('gpt_62_chat'), 'Gpt_62_Chat').data, chat('gpt_62_chat'));
   assert.equal(core.modelFor('gpt_62_sol_reasoning').tone, 'Gpt_62_Sol_Reasoning');
 });
 
@@ -41,17 +41,22 @@ test('connectionInfo accepts only Chathub sockets and returns no credentials', (
   assert.deepEqual(clone(core.connectionInfo(work)), { scenario: 'officeweb', conversationId: null, workIQ: true });
 });
 
-test('Work IQ requests send the model\'s Work IQ tone, or the default\'s', () => {
+test('Work IQ requests send the model\'s own tone, and a model without Work IQ as the default', () => {
   const workChat = (tone = 'Magic') => JSON.stringify({ type: 4, target: 'chat', arguments: [{ tone, gpts: [{ id: 'bizchat-as-gpt-scenario' }] }] }) + '\x1e';
   // The built-in agent on the request is enough, even without a Work IQ connection.
-  const sol = core.rewrite(workChat(), 'Gpt_6_Sol_Reasoning');
-  assert.equal(sentTone(sol), 'Gpt_6_Sol_Chat'); assert.deepEqual(clone(sol.tones), ['Gpt_6_Sol_Reasoning']); assert.equal(sol.workIQ, true);
-  assert.equal(sentTone(core.rewrite(workChat('Gpt_6_Sol_Chat'), 'Magic')), 'Magic');
-  // Models without a Work IQ tone are sent, and reported, as the default.
-  const fallback = core.rewrite(workChat(), 'Gpt_62_Sol_Reasoning');
-  assert.equal(sentTone(fallback), 'Gpt_6_Sol_Chat'); assert.deepEqual(clone(fallback.tones), ['Gpt_6_Sol_Reasoning']);
-  assert.equal(sentTone(core.rewrite(chat(), 'Gpt_61_Sol_Reasoning', true)), 'Gpt_6_Sol_Chat');
+  for (const tone of ['Gpt_62_Sol_Reasoning', 'Gpt_62_Chat']) {
+    const result = core.rewrite(workChat(), tone);
+    assert.equal(sentTone(result), tone); assert.deepEqual(clone(result.tones), [tone]); assert.equal(result.workIQ, true);
+  }
+  const fallback = core.rewrite(workChat(), 'Gpt_61_Sol_Reasoning');
+  assert.equal(sentTone(fallback), 'Gpt_62_Chat'); assert.deepEqual(clone(fallback.tones), ['Gpt_62_Chat']);
+  assert.equal(sentTone(core.rewrite(chat(), 'Gpt_61_Sol_Reasoning', true)), 'Gpt_62_Chat');
   assert.equal(sentTone(core.rewrite(chat(), 'Gpt_61_Sol_Reasoning')), 'Gpt_61_Sol_Reasoning');
+});
+
+test('badge text adds W for Work IQ, dropping the dot only when four characters are taken', () => {
+  assert.deepEqual(['6.2', '6.2S', '6.1S', 'A'].map(badge => core.badgeText(badge, true)), ['6.2W', '62SW', '61SW', 'AW']);
+  assert.equal(core.badgeText('6.2S', false), '6.2S');
 });
 
 test('each budgeted model reads only its own Daily and Weekly keys', () => {
@@ -62,14 +67,14 @@ test('each budgeted model reads only its own Daily and Weekly keys', () => {
   assert.deepEqual(clone(core.allowanceFor('Gpt_62_Sol_Reasoning', paid)), { daily: 0, weekly: 69 });
   assert.deepEqual(clone(core.allowanceFor('Gpt_61_Sol_Reasoning', paid)), { daily: 38, weekly: 73 });
   assert.equal(core.lowestAllowance('Gpt_62_Sol_Reasoning', paid), 0);
-  for (const tone of ['Gpt_6_Sol_Reasoning', 'Magic']) assert.equal(core.allowanceFor(tone, paid), null);
+  for (const tone of ['Gpt_62_Chat', 'Magic']) assert.equal(core.allowanceFor(tone, paid), null);
   // An included-scenario map has only GPT-6.2 Sol's keys: GPT-6.1 Sol stays unknown.
   assert.equal(core.allowanceFor('Gpt_61_Sol_Reasoning', meter({ GPT62SolQueryDaily: 39 })), null);
 });
 
 test('allowance times: the newest of a model\'s keys, and saved keys without one use the reading time', () => {
   assert.equal(core.allowanceAt('Gpt_62_Sol_Reasoning', { GPT62SolQueryDaily: 5, GPT62SolQueryWeekly: 9 }), 9);
-  assert.equal(core.allowanceAt('Magic', { GPT62SolQueryDaily: 5 }), null);
+  assert.equal(core.allowanceAt('Gpt_62_Chat', { GPT62SolQueryDaily: 5 }), null);
   assert.deepEqual(clone(core.meteringTimes({ GPT61SolQueryDaily: 400 }, { GPT61SolQueryDaily: 1, GPT62SolQueryDaily: 2 }, 500)), { GPT61SolQueryDaily: 400, GPT62SolQueryDaily: 500 });
 });
 

@@ -23,14 +23,16 @@ Sources: `cramt/m365-copilot-proxy` (pinned at [`65905e8`](https://github.com/cr
 
 - GPT-6.2 arrived on 17 Nov as Sol (`Gpt_62_Sol_Reasoning`) and Astra (`Gpt_62_Astra_Reasoning`). Astra is billed to Copilot credits, so it isn't offered. GPT-6.1 has only Sol; its sibling tones are rejected.
 - Removed by decision: GPT-5.6, GPT-5.5 (still live upstream), GPT-6 Think deeper (`Gpt_6_Reasoning`) and GPT-6 Astra. Non-premium accounts are refused every GPT-6.x tone with `ForbiddenRequest`, so for them only Auto works.
-- Copilot's own menu lists GPT-6.2 Sol (from 25 Nov, upstream F185) and puts its choice in `tone`. The extension follows menu changes; before 0.4.0 it overrode them.
+- Copilot's own menu lists GPT-6.2 Sol (from 25 Nov, upstream F185) and puts its choice in `tone`. From 0.4.0 to 0.5.1 the extension followed menu changes; from 0.7.0 it overrides the menu again.
+- **GPT-6.2** (`Gpt_62_Chat`, upstream §71, 14 Dec): by 11 Dec the menu's "GPT-6.2" item had replaced `Gpt_6_Sol_Chat` ("GPT-6"). It is the non-reasoning GPT-6.2: no chain of thought. On a premium account it self-IDs as GPT-6.2 (April 2026 cutoff) on the paid scenario and `officeweb`, but as the GPT-5 chat model on the included scenario (open, upstream H71b). No turn lowered a metering key and no map has a key for it. Non-premium accounts are refused it (`PremiumModelUnavailableForLicense`).
 
 ## Work IQ (27 Oct and 27 Nov 2026)
 
 - Work IQ on: the URL has `agent=work` and `scenario=officeweb`, and requests carry `gpts: [{ id: "bizchat-as-gpt-scenario", source: "BuiltInAgents", … }]` plus connector controls. The model still travels in `tone`. Switching Work IQ starts a new chat.
-- With that agent attached, `*_Reasoning` tones fall back to GPT-5. Copilot's picker sends GPT-6 Sol as `Gpt_6_Sol_Chat` and Auto as `Magic`, and those work.
+- Earlier (27 Oct, 27 Nov), with that agent attached, `*_Reasoning` tones seemed to fall back to GPT-5, and Copilot's picker sent GPT-6 Sol as `Gpt_6_Sol_Chat`. That no longer holds for GPT-6.2 (below).
 - No URL parameter or per-user default for the switch is documented. Microsoft's MC1325422 says Work IQ is on by default, and the only controls are tenant policies (Dec 2026 search). Rewriting a Work IQ chat into a non-Work IQ one at the protocol level (dropping `agent=work` and the `bizchat-as-gpt-scenario` agent) is not attempted: a Work IQ chat's `officeweb` scenario has no known paid/included equivalent per account, and the page's UI would disagree with what was sent.
-- The picker also sends `Gpt_61_Sol_Reasoning` and `Gpt_62_Sol_Reasoning` with Work IQ on, but which backend serves them is unconfirmed. They are deferred, and are sent as GPT-6 Sol for now.
+- The picker sends the same tone with Work IQ on or off: `Gpt_62_Chat`, `Gpt_62_Sol_Reasoning` and `Gpt_61_Sol_Reasoning` (owner capture, 15 Dec).
+- **15 Dec, owner check with the extension off** (n=1 per cell, asked for model name and cutoff): `Gpt_62_Chat` answered "Microsoft Copilot (GPT-6.2)", April 2026 cutoff, with Work IQ on and off. `Gpt_62_Sol_Reasoning` answered "the GPT-6 reasoning model", June 2026 cutoff, with Work IQ on and off. Neither fell back to GPT-5, so both are offered with Work IQ and send their own tone. GPT-6.1 Sol with Work IQ is unchecked and not offered. Upstream saw GPT-6.2 Sol reason and search OneDrive under StreamHub's Work IQ shape (§64 F182).
 
 ## Open
 
