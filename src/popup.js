@@ -39,7 +39,7 @@
    */
   function saveConversation(tone) {
     const key = state.conversation?.key;
-    // A new chat keeps its Work IQ choice when the new model has Work IQ too.
+    // A new chat keeps its Work IQ choice when its model changes.
     if (!key) return state.newChat ? chooseForNewChat(tone, state.newChat.workIQ) : undefined;
     const model = core.modelFor(tone);
     const next = { ...conversationTones };

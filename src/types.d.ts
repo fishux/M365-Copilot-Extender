@@ -3,8 +3,6 @@
 
 interface Model {
   readonly tone: string;
-  /** Whether the model works in Work IQ chats; in one, a model without it is sent as the default. */
-  readonly workIQ: boolean;
   readonly default?: boolean;
   readonly label: string;
   readonly badge: string;
@@ -82,7 +80,6 @@ interface Core {
   allowanceLevel(remaining: number | null): AllowanceLevel;
   lowestAllowance(tone: unknown, metering: Record<string, number> | undefined): number | null;
   isChat(frame: unknown): boolean;
-  modelSent(tone: unknown, workIQ?: boolean): Model | undefined;
   parseRecords(data: unknown): any[];
   rewrite<T>(data: T, tone: unknown, workIQ?: boolean): { data: T | string; tones: string[]; chats: number; workIQ: boolean };
   parseMetering(raw: unknown): Record<string, number>;

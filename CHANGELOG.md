@@ -2,16 +2,15 @@
 
 All notable changes to M365 Copilot Extender. Versions match `extension/manifest.json`.
 
-## 0.7.1 — 2026-12-15 (test build)
+## 0.8.0 — 2026-12-15
 
-- **GPT-6.1 Sol gets the Work IQ option, to test.** Its `work iq` button sends `Gpt_61_Sol_Reasoning` with Work IQ on (badge `61SW`). Whether it answers as itself there is unchecked; docs are unchanged until it is.
+0.7.0 and 0.7.1 were test builds of this release.
 
-## 0.7.0 — 2026-12-15
-
-- **Models: GPT-6.2 Sol, GPT-6.1 Sol and GPT-6.2.** GPT-6.2 (`Gpt_62_Chat`, badge `6.2`) is new and the default. It is the non-reasoning GPT-6.2 that Copilot's menu now lists, and spends no allowance. GPT-6 Sol and Auto are gone; chats saved on them use GPT-6.2.
-- **Work IQ is picked in the popup.** GPT-6.2 Sol and GPT-6.2 have a `work iq` button that uses Work IQ in a new chat. Both models answer as themselves with Work IQ on, so their own tone is sent instead of GPT-6 Sol's. The badge adds `W`: `62SW` and `6.2W`. GPT-6.1 Sol has no Work IQ option.
-- **The popup overrides Copilot.** Copilot's own model menu is ignored, and Copilot's Work IQ switch is set to the popup's choice in each new chat (off unless chosen) and flipped back if it's changed there. A chat sent with other Work IQ than chosen shows a warning. Before, the menu could switch the chat's model, and turning Work IQ on in Copilot stood.
-- GPT-6.2 Sol's allowance is still shown and spent with Work IQ on.
+- **Models: GPT-6.2 Sol, GPT-6.1 Sol and GPT-6.2.** GPT-6.2 (`Gpt_62_Chat`, badge `6.2`) is new and the default. It is the non-reasoning GPT-6.2 that Copilot's menu now lists, and spends no allowance. GPT-6 Sol and Auto are gone; chats saved on them use GPT-6.2. Every model needs a Premium licence.
+- **Work IQ with every model, picked in the popup.** Each row has a `work iq` button that uses Work IQ in a new chat. All three models answer as themselves with Work IQ on, so their own tone is sent: Work IQ chats are no longer sent as GPT-6 Sol, and no model is greyed out or swapped in a Work IQ chat. The badge adds `W`, dropping the dot when it needs the room: `62SW`, `61SW`, `6.2W`. Both Sol allowances are still shown and spent with Work IQ on.
+- **The popup overrides Copilot.** Copilot's own model menu is ignored, and Copilot's Work IQ switch is set to the popup's choice in each new chat (off unless chosen) and flipped back if it's changed there, up to four clicks per new chat. A chat sent with other Work IQ than chosen shows a warning. Before, the menu could switch the chat's model, and turning Work IQ on in Copilot stood.
+- **Old settings are cleared.** On install or update, the worker removes settings older versions left (the saved default, the in-page switch, 0.5.0's Work IQ checkbox) and chats saved on models no longer offered.
+- Fixed: a switch that Copilot flipped back between two reads was no longer corrected.
 
 ## 0.5.1 — 2026-12-11
 

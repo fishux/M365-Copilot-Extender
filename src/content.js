@@ -215,11 +215,10 @@
   // Keep the toolbar badge and icon in step with this tab.
   function publishTab(force = false) {
     const name = currentSlot();
-    // Show the model a request really uses: Work IQ may fall back to the default.
     const workIQ = workIQFor(name) === true;
     // The badge text and name go too, so a worker still running an older model
     // list (Chrome keeps it until the extension is reloaded) shows them anyway.
-    const model = core.modelSent(effectiveTone(name), workIQ) ?? core.modelFor(core.DEFAULT_TONE);
+    const model = core.modelFor(effectiveTone(name)) ?? core.modelFor(core.DEFAULT_TONE);
     const tone = model?.tone ?? core.DEFAULT_TONE;
     const message = { type: "M365_EXTENDER_TAB", tone, badge: model?.badge, label: model?.label,
       remaining: core.lowestAllowance(tone, account.metering), workIQ };
@@ -264,10 +263,8 @@
   let scanTimer = null;
   const page = () => /** @type {any} */ (globalThis).document;
 
-  /** Whether the unsent new chat should use Work IQ: only if picked, with a model that has it. */
-  function wantsWorkIQ() {
-    return !!pendingChoice?.workIQ && !!core.modelFor(pendingChoice.tone || core.DEFAULT_TONE)?.workIQ;
-  }
+  /** Whether the unsent new chat should use Work IQ: only if picked in the popup. */
+  const wantsWorkIQ = () => pendingChoice?.workIQ === true;
 
   /** @param {any} element */
   function accessibleName(element) {
@@ -506,8 +503,7 @@
       const model = core.modelFor(message.tone);
       const ok = currentSlot() === null && (message.tone === null || !!model);
       if (ok) {
-        // Work IQ only with a model that has it.
-        pendingChoice = { tone: model?.tone ?? null, workIQ: message.workIQ === true && !!(model ?? core.modelFor(core.DEFAULT_TONE))?.workIQ };
+        pendingChoice = { tone: model?.tone ?? null, workIQ: message.workIQ === true };
         switchClicks = 0;
         for (const id of newChatIds) answerHook(id);
         scheduleSync();

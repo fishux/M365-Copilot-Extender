@@ -12,8 +12,8 @@
   const BUILD = typeof globalThis.M365ExtenderBuild === "string" ? globalThis.M365ExtenderBuild : "source";
   // Saved per-chat selections and readings beyond this many (oldest first) are dropped.
   const MAX_SAVED_CONVERSATIONS = 2000;
-  // Tones match case-insensitively: Copilot's web client and other clients
-  // differ in casing ("Magic" and "magic"), and the service accepts both.
+  // Tones match case-insensitively: Copilot's clients don't always agree on
+  // casing (Auto is "Magic" or "magic"), and the service accepts any.
   /** @param {unknown} tone @returns {Model | undefined} */
   const modelFor = tone => typeof tone === "string" ? MODELS.find(model => model.tone.toLowerCase() === tone.toLowerCase()) : undefined;
   const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -96,17 +96,6 @@
   // With Work IQ on, Copilot attaches its built-in agent to every chat request.
   const usesWorkIQ = request => Array.isArray(request?.gpts) && request.gpts.some(gpt => gpt?.id === "bizchat-as-gpt-scenario");
 
-  /**
-   * The model a request actually uses. A model's tone is sent as is, Work IQ
-   * or not; in a Work IQ chat a model without Work IQ support is sent as the
-   * default, which has it.
-   * @returns {Model | undefined}
-   */
-  function modelSent(tone, workIQ = false) {
-    const model = modelFor(tone);
-    return model && workIQ && !model.workIQ ? DEFAULT_MODEL : model;
-  }
-
   /** Toolbar badge text: a Work IQ chat adds "W", dropping the dot if it needs the room (62SW). */
   function badgeText(badge, workIQ = false) {
     if (!workIQ) return badge;
@@ -122,6 +111,7 @@
   }
 
   // Sets the tone of every chat record, whatever Copilot's own menu put there.
+  // Every model works with Work IQ, so the same tone goes out either way.
   // Returns the models applied, the number of chat records seen and whether any
   // was a Work IQ request.
   function rewrite(data, tone, workIQ = false) {
@@ -133,9 +123,8 @@
         const frame = JSON.parse(part);
         if (!isChat(frame)) return part;
         chats++;
-        const isWorkIQ = workIQ || usesWorkIQ(frame.arguments[0]);
-        work ||= isWorkIQ;
-        const model = modelSent(tone, isWorkIQ);
+        work ||= workIQ || usesWorkIQ(frame.arguments[0]);
+        const model = modelFor(tone);
         if (!model) return part;
         tones.push(model.tone);
         const current = frame.arguments[0].tone;
@@ -232,6 +221,6 @@
 
   globalThis.M365ExtenderCore = Object.freeze({ MODELS, DEFAULT_TONE, BUILD, newest, modelFor, badgeText, connectionInfo, safeScenario,
     safeConversationId, conversationFromPath, allowanceLevel, lowestAllowance,
-    isChat, modelSent, parseRecords, rewrite, parseMetering, allowanceFor, allowanceAt, meteringTimes, readMetadata, count, parseExpiry, conversationView,
+    isChat, parseRecords, rewrite, parseMetering, allowanceFor, allowanceAt, meteringTimes, readMetadata, count, parseExpiry, conversationView,
     allowedOrigins: Object.freeze(allowedOrigins), allowedResults: Object.freeze([...allowedResults, "Other"]) });
 })();

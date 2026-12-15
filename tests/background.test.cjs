@@ -17,7 +17,7 @@ function worker(store = createStore()) {
   const record = name => async details => { calls.push({ name, ...JSON.parse(JSON.stringify(details)) }); };
   const chrome = {
     ...store.chrome,
-    runtime: { id: 'test-extension', onMessage: { addListener(fn) { listeners.message = fn; } } },
+    runtime: { id: 'test-extension', onMessage: { addListener(fn) { listeners.message = fn; } }, onInstalled: { addListener(fn) { listeners.installed = fn; } } },
     tabs: { onUpdated: { addListener(fn) { listeners.updated = fn; } } },
     action: Object.fromEntries(['setBadgeText', 'setBadgeBackgroundColor', 'setBadgeTextColor', 'setTitle', 'setIcon'].map(name => [name, record(name)]))
   };
@@ -95,4 +95,19 @@ test('the worker tells the popup its build, and only the popup', async () => {
   env.listeners.message({ type: 'M365_EXTENDER_BUILD' }, { id: 'test-extension', tab: { id: 5 } }, reply => replies.push(reply));
   env.listeners.message({ type: 'M365_EXTENDER_BUILD' }, { id: 'someone-else' }, reply => replies.push(reply));
   assert.deepEqual(JSON.parse(JSON.stringify(replies)), [{ build }]);
+});
+
+test('an install or update clears settings older versions left and chats saved on retired models', async () => {
+  const store = createStore({ selectedTone: 'Gpt_6_Sol_Reasoning', inPageEnabled: true, workIQOff: true, usage: { quotaAt: 1 },
+    conversationTones: { a: { tone: 'Gpt_6_Sol_Reasoning', at: 1 }, b: { tone: 'Magic', at: 2 }, c: { tone: 'gpt_61_sol_reasoning', at: 3 }, d: null } });
+  const env = worker(store); await settle();
+  env.listeners.installed({ reason: 'update' }); await settle();
+  assert.deepEqual(Object.keys(store.data).sort(), ['conversationTones', 'usage']);
+  assert.deepEqual(JSON.parse(JSON.stringify(store.data.conversationTones)), { c: { tone: 'gpt_61_sol_reasoning', at: 3 } });
+  // Nothing to clear: conversationTones isn't rewritten.
+  const clean = createStore({ conversationTones: { c: { tone: 'Gpt_62_Chat', at: 1 } } }); let writes = 0;
+  const set = clean.chrome.storage.local.set; clean.chrome.storage.local.set = async patch => { writes++; return set(patch); };
+  const fresh = worker(clean); await settle();
+  fresh.listeners.installed({ reason: 'install' }); await settle();
+  assert.equal(writes, 0);
 });

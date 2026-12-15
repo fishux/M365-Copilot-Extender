@@ -27,7 +27,15 @@ function createStore(initial = {}) {
   const chrome = {
     storage: {
       local: {
-        async get() { return { ...data }; },
+        async get(keys) {
+          if (typeof keys === 'string') keys = [keys];
+          return Array.isArray(keys) ? Object.fromEntries(keys.filter(key => key in data).map(key => [key, data[key]])) : { ...data };
+        },
+        async remove(keys) {
+          const changes = {};
+          for (const key of [].concat(keys)) if (key in data) { changes[key] = { oldValue: data[key] }; delete data[key]; }
+          if (Object.keys(changes).length) for (const listener of listeners) listener(changes, 'local');
+        },
         async set(patch) {
           const changes = {};
           for (const [key, value] of Object.entries(patch)) { changes[key] = { oldValue: data[key], newValue: value }; data[key] = value; }

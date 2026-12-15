@@ -1,4 +1,4 @@
-M365 Copilot Extender v0.7.1
+M365 Copilot Extender v0.8.0
 
 1. Extract this ZIP to a permanent folder.
 2. In Chrome, open chrome://extensions and turn on Developer mode.
@@ -10,12 +10,12 @@ extension's card, then reload every Copilot tab.
 
 Every chat starts on GPT-6.2. Pick another model for a chat in the toolbar
 popup, and the chat stays on it in every tab and after a restart. Copilot's
-own model menu is ignored. The badge shows the tab's model and turns orange at 20 or
-fewer messages left, red at 10 or fewer. Allowances are what Copilot reports;
-missing values are unknown. Microsoft controls final routing.
+own model menu is ignored. The badge shows the tab's model and turns orange
+at 20 or fewer messages left, red at 10 or fewer. Allowances are what
+Copilot reports; missing values are unknown. Microsoft controls final routing.
 
-Work IQ is off unless you pick it in the popup for a new chat (GPT-6.2 Sol
-and GPT-6.2 have the option). The extension sets Copilot's Work IQ switch to
-match. A chat keeps the Work IQ it was sent with, including after a reload.
+Work IQ is off unless you pick it in the popup for a new chat (the "work iq"
+button on any model). The extension sets Copilot's Work IQ switch to match.
+A chat keeps the Work IQ it was sent with, including after a reload.
 
 More: https://github.com/fishux/M365-Copilot-Extender

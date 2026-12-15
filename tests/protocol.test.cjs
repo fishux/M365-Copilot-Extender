@@ -1,8 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
-const fs = require('node:fs');
-const path = require('node:path');
 const { load, clone, chat, endpoint } = require('./harness.cjs');
 const context = vm.createContext({ URL }); load(context, 'core.js');
 const core = context.M365ExtenderCore;
@@ -43,21 +41,16 @@ test('connectionInfo accepts only Chathub sockets and returns no credentials', (
   assert.deepEqual(clone(core.connectionInfo(work)), { scenario: 'officeweb', conversationId: null, workIQ: true });
 });
 
-test('Work IQ requests send the model\'s own tone, and a model without Work IQ as the default', () => {
+test('Work IQ requests send the model\'s own tone and are reported as Work IQ', () => {
   const workChat = (tone = 'Magic') => JSON.stringify({ type: 4, target: 'chat', arguments: [{ tone, gpts: [{ id: 'bizchat-as-gpt-scenario' }] }] }) + '\x1e';
-  // The built-in agent on the request is enough, even without a Work IQ connection.
-  for (const tone of ['Gpt_62_Sol_Reasoning', 'Gpt_62_Chat']) {
-    const result = core.rewrite(workChat(), tone);
-    assert.equal(sentTone(result), tone); assert.deepEqual(clone(result.tones), [tone]); assert.equal(result.workIQ, true);
+  for (const model of core.MODELS) {
+    // The built-in agent on the request is enough, even without a Work IQ connection.
+    const result = core.rewrite(workChat(), model.tone);
+    assert.equal(sentTone(result), model.tone); assert.deepEqual(clone(result.tones), [model.tone]); assert.equal(result.workIQ, true);
+    const byConnection = core.rewrite(chat(), model.tone, true);
+    assert.equal(sentTone(byConnection), model.tone); assert.equal(byConnection.workIQ, true);
+    assert.equal(core.rewrite(chat(), model.tone).workIQ, false);
   }
-  assert.equal(sentTone(core.rewrite(chat(), 'Gpt_61_Sol_Reasoning', true)), 'Gpt_61_Sol_Reasoning');
-  // A model listed without Work IQ is sent as the default in a Work IQ chat.
-  const custom = vm.createContext({ URL, M365ExtenderModels: [{ tone: 'Gpt_62_Chat', workIQ: true, default: true, label: 'GPT-6.2', badge: '6.2', budgetPrefix: null },
-    { tone: 'No_Work_IQ', workIQ: false, label: 'No Work IQ', badge: 'N', budgetPrefix: null }] });
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/core.js'), 'utf8'), custom);
-  const fallback = custom.M365ExtenderCore.rewrite(workChat(), 'No_Work_IQ');
-  assert.equal(sentTone(fallback), 'Gpt_62_Chat'); assert.deepEqual(clone(fallback.tones), ['Gpt_62_Chat']);
-  assert.equal(sentTone(custom.M365ExtenderCore.rewrite(chat(), 'No_Work_IQ')), 'No_Work_IQ');
 });
 
 test('badge text adds W for Work IQ, dropping the dot only when four characters are taken', () => {
