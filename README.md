@@ -31,14 +31,14 @@ To add or remove a model, edit [`src/models.json`](src/models.json) (exactly one
 
 ## Model probe
 
-When Copilot adds a model, the probe in [`extension/model-probe`](extension/model-probe/README.md) captures what's needed to add it: its tone, menu name, whether it answers as itself with Work IQ, its allowance keys and any refusal code. It ends with a suggested `src/models.json` entry. It's a DevTools snippet the extension never loads, and nothing leaves the page.
+When Copilot adds a model, the probe in [`model-probe`](model-probe/README.md) captures what's needed to add it: its tone, menu name, whether it answers as itself with Work IQ, its allowance keys and any refusal code. It ends with a suggested `src/models.json` entry. It's a DevTools snippet kept in this repository, not in the extension, and nothing leaves the page.
 
 1. Save `model-probe.js` as a DevTools snippet (Sources → Snippets), once.
 2. Turn the extension off (it would replace the model sent), reload Copilot and run the snippet.
 3. Send the prompt it prints to the new model in a new chat with Work IQ off, then again in a new chat with Work IQ on.
 4. Run `probe.report()`, then `copy(probe.json())` to copy the full report. Turn the extension back on.
 
-See the [probe's README](extension/model-probe/README.md) for reading the report and the update steps.
+See the [probe's README](model-probe/README.md) for reading the report and the update steps.
 
 ## Usage allowances
 

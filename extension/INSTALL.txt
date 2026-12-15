@@ -1,4 +1,4 @@
-M365 Copilot Extender v0.8.2
+M365 Copilot Extender v0.8.3
 
 1. Extract this ZIP to a permanent folder.
 2. In Chrome, open chrome://extensions and turn on Developer mode.
@@ -17,8 +17,5 @@ Copilot reports; missing values are unknown. Microsoft controls final routing.
 Work IQ is off unless you pick it in the popup for a new chat (the "work iq"
 button on any model). The extension sets Copilot's Work IQ switch to match.
 A chat keeps the Work IQ it was sent with, including after a reload.
-
-Model probe: see model-probe/README.md for capturing a new Copilot model's
-details. The extension never loads it.
 
 More: https://github.com/fishux/M365-Copilot-Extender

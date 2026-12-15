@@ -1,4 +1,4 @@
-/* M365 Copilot model probe. Not loaded by the extension; see model-probe/README.md.
+/* M365 Copilot model probe. Not part of the extension; see model-probe/README.md.
  *
  * Run in DevTools on https://copilot.cloud.microsoft (with the extension turned
  * off). It records what Copilot itself sends and receives for each chat turn:

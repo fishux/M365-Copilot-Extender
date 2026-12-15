@@ -1,6 +1,6 @@
 # Model probe: capturing a new Copilot model
 
-`model-probe.js` ships in the extension's `model-probe` folder but the extension never loads it: you run it yourself in Chrome DevTools on the Copilot page. For each model you try, it records what Copilot itself sends and gets back:
+`model-probe.js` isn't part of the extension: you run it yourself in Chrome DevTools on the Copilot page. For each model you try, it records what Copilot itself sends and gets back:
 
 - the **tone** (the ID that goes in `models.json`) and the name Copilot's menu shows
 - whether it **works with Work IQ**: the same tone is sent, and the model answers as itself rather than falling back to an older one
@@ -52,6 +52,6 @@ Self-identification is a hint, not proof: Microsoft decides final routing.
 
 ## Updating the extension
 
-1. Add the entry to [`src/models.json`](../../src/models.json). Only add a model that works with Work IQ: the popup offers Work IQ for every model.
-2. Bump the version in `package.json`, `extension/manifest.json` and the first line of `extension/INSTALL.txt`, and add a `CHANGELOG.md` entry. Add what the probe found to [`docs/research.md`](../../docs/research.md).
+1. Add the entry to [`src/models.json`](../src/models.json). Only add a model that works with Work IQ: the popup offers Work IQ for every model.
+2. Bump the version in `package.json`, `extension/manifest.json` and the first line of `extension/INSTALL.txt`, and add a `CHANGELOG.md` entry. Add what the probe found to [`docs/research.md`](../docs/research.md).
 3. `npm run build && npm run check && npm test`
