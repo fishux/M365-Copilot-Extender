@@ -215,6 +215,7 @@
   // Keep the toolbar badge and icon in step with this tab.
   function publishTab(force = false) {
     const name = currentSlot();
+    // Work IQ goes to the toolbar's tooltip; the badge itself shows the model only.
     const workIQ = workIQFor(name) === true;
     // The badge text and name go too, so a worker still running an older model
     // list (Chrome keeps it until the extension is reloaded) shows them anyway.
@@ -247,7 +248,7 @@
    * chat's switch is set to the popup's choice (off unless Work IQ was picked
    * there), and flipping it in Copilot is undone. Copilot only opens a chat's
    * connection (with agent=work or agent=web) some time after the switch flips,
-   * so reading the switch itself lets the popup and badge follow it at once. It
+   * so reading the switch itself lets the popup and tooltip follow it at once. It
    * is matched by its accessible name, never by Copilot's generated class names.
    */
   const SWITCH_CANDIDATES = '[role="switch"], [role="menuitemcheckbox"], [role="checkbox"], input[type="checkbox"], button[aria-pressed]';

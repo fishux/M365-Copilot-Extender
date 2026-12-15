@@ -63,17 +63,15 @@ test('tab badge resets when the tab navigates and ignores foreign or malformed m
   assert.equal(env.last('setBadgeBackgroundColor', 5).color, '#6254d9');
 });
 
-test('a Work IQ tab adds W to the badge, dropping the dot when it needs the room', async () => {
+test('a Work IQ tab keeps its model badge and says Work IQ in the tooltip', async () => {
   const env = worker(); await settle();
-  env.send({ type: 'M365_EXTENDER_TAB', tone: 'Gpt_62_Chat', remaining: null, workIQ: true }); await settle();
-  assert.equal(env.last('setBadgeText', 5).text, '6.2W');
-  assert.match(env.last('setTitle', 5).title, /GPT-6\.2 · Work IQ$/);
-  env.send({ type: 'M365_EXTENDER_TAB', tone: 'Gpt_62_Sol_Reasoning', badge: '6.2S', remaining: 30, workIQ: true }); await settle();
-  assert.equal(env.last('setBadgeText', 5).text, '62SW');
-  assert.match(env.last('setTitle', 5).title, /GPT-6\.2 Sol · Work IQ · 30 messages left$/);
-  // Only a literal true counts; anything else is a normal tab.
-  env.send({ type: 'M365_EXTENDER_TAB', tone: 'Gpt_62_Sol_Reasoning', remaining: null, workIQ: 'yes' }); await settle();
+  env.send({ type: 'M365_EXTENDER_TAB', tone: 'Gpt_62_Sol_Reasoning', remaining: 30, workIQ: true }); await settle();
   assert.equal(env.last('setBadgeText', 5).text, '6.2S');
+  assert.match(env.last('setTitle', 5).title, /— GPT-6\.2 Sol · Work IQ · 30 messages left$/);
+  // Only a literal true counts.
+  env.send({ type: 'M365_EXTENDER_TAB', tone: 'Gpt_62_Chat', remaining: null, workIQ: 'yes' }); await settle();
+  assert.equal(env.last('setBadgeText', 5).text, '6.2');
+  assert.match(env.last('setTitle', 5).title, /— GPT-6\.2$/);
 });
 
 test('the tab\'s own badge text and name win, so a worker on an older model list still shows a new model', async () => {

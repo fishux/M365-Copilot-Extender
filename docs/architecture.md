@@ -7,7 +7,7 @@
 - **`background.js`** sets the per-tab badge, title and icon (recoloured with `OffscreenCanvas`) and tells the popup its build id. On each install or update it removes settings older versions left (`selectedTone`, `inPageEnabled`, `workIQOff`) and `conversationTones` entries on models no longer offered.
 - **`popup.js`** with `popup-ui.js` is the toolbar popup. It renders in a shadow root, re-reads the active tab whenever the tab reports a change (with a 1.5 s poll as a fallback), and is where every user choice is made.
 
-`scripts/build.cjs` validates `src/models.json` (one default, badges of at most four characters that stay distinct with Work IQ's `W`) and combines `src/core.js` with each entry point into four self-contained scripts in `extension/`. All four carry one build id. It also writes the README's model table. `npm run check` fails on stale output, mismatched versions, or a changed manifest scope.
+`scripts/build.cjs` validates `src/models.json` (one default, distinct badges of at most four characters) and combines `src/core.js` with each entry point into four self-contained scripts in `extension/`. All four carry one build id. It also writes the README's model table. `npm run check` fails on stale output, mismatched versions, or a changed manifest scope.
 
 ## Choosing the model
 
@@ -33,7 +33,7 @@ The hook reads type `2` final items and type `1` `update` arguments. It forwards
 - **Per-chat readings** (applied model, Work IQ, result, origin, capacity, expiry) live in a slot per conversation, or per socket when there is no ID. A slot accepts replies only after a chat was sent on it. Readings are saved to `conversationReadings` at most every 250 ms. The page's current conversation is the URL's ID, or the latest send until the URL catches up.
 - Both per-chat maps keep the 2,000 newest entries. Storage changes update every tab and the popup, and revision counters stop a slow first read from overwriting a newer change.
 
-The tab sends the worker `{ tone, badge, label, remaining, workIQ }`. Badge text and name come from the tab, so a worker still running an older model list shows them correctly. The worker adds `W` for Work IQ with `core.badgeText`, dropping the badge's dot if four characters are taken (`6.2S` → `62SW`). The tab reports the switch's state for an unsent new chat, so the `W` appears once Copilot's switch has actually flipped. The popup compares the worker's and tab's build ids with its own and warns on a mismatch.
+The tab sends the worker `{ tone, badge, label, remaining, workIQ }`. Badge text and name come from the tab, so a worker still running an older model list shows them correctly. The badge and icon show only the model and its allowance level; Work IQ is added to the tooltip (`… — GPT-6.2 Sol · Work IQ · 30 messages left`). For an unsent new chat the tab reports Copilot's switch, so the tooltip follows it once it has flipped. The popup compares the worker's and tab's build ids with its own and warns on a mismatch.
 
 ## Limits and live checks
 

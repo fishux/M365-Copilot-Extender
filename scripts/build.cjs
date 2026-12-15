@@ -5,7 +5,6 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const root = path.join(__dirname, '..');
 const checking = process.argv.includes('--check');
 const read = name => fs.readFileSync(path.join(root, 'src', name), 'utf8');
@@ -24,12 +23,7 @@ for (const model of models) {
   if (model.badge.length > 4) throw new Error(`models.json: ${model.tone} badge must be at most 4 characters`);
 }
 if (new Set(models.map(model => model.tone.toLowerCase())).size !== models.length) throw new Error('models.json: duplicate tone');
-// The runtime's own badge rule, so the README and the toolbar can't disagree.
-const sandbox = { M365ExtenderModels: models, URL };
-vm.runInNewContext(read('core.js'), sandbox);
-const { badgeText } = sandbox.M365ExtenderCore;
-const badges = models.flatMap(model => [model.badge, badgeText(model.badge, true)]);
-if (new Set(badges).size !== badges.length) throw new Error('models.json: two models share a badge, with or without Work IQ');
+if (new Set(models.map(model => model.badge)).size !== models.length) throw new Error('models.json: two models share a badge');
 if (models.filter(model => model.default === true).length !== 1) throw new Error('models.json: exactly one model needs "default": true');
 
 const entries = { 'page-hook.js': [], 'content.js': [], 'popup.js': ['popup-ui.js'], 'background.js': [] };
@@ -52,9 +46,8 @@ function replaceBlock(file, marker, content) {
   if (!pattern.test(source)) throw new Error(`${file} is missing its ${marker} markers`);
   return source.replace(pattern, (_, start, end) => start + content + end);
 }
-outputs['README.md'] = replaceBlock('README.md', 'models', table(['Model', 'Badge', 'With Work IQ', 'Tone', 'Budget keys'],
-  models.map(model => [model.default ? `${model.label} (default)` : model.label, `\`${model.badge}\``, `\`${badgeText(model.badge, true)}\``,
-    code(model.tone), model.budgetPrefix ? `\`${model.budgetPrefix}Daily/Weekly\`` : 'None'])));
+outputs['README.md'] = replaceBlock('README.md', 'models', table(['Model', 'Badge', 'Tone', 'Budget keys'],
+  models.map(model => [model.default ? `${model.label} (default)` : model.label, `\`${model.badge}\``, code(model.tone), model.budgetPrefix ? `\`${model.budgetPrefix}Daily/Weekly\`` : 'None'])));
 
 for (const [file, generated] of Object.entries(outputs)) {
   const target = path.join(root, file);

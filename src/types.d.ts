@@ -72,7 +72,6 @@ interface Core {
   BUILD: string;
   newest<T extends { at?: number }>(entries: Record<string, T>): Record<string, T>;
   modelFor(tone: unknown): Model | undefined;
-  badgeText(badge: string, workIQ?: boolean): string;
   connectionInfo(rawURL: string): ConnectionInfo | null;
   safeScenario(value: unknown): Scenario;
   safeConversationId(value: unknown): string | null;

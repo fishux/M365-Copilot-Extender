@@ -96,12 +96,6 @@
   // With Work IQ on, Copilot attaches its built-in agent to every chat request.
   const usesWorkIQ = request => Array.isArray(request?.gpts) && request.gpts.some(gpt => gpt?.id === "bizchat-as-gpt-scenario");
 
-  /** Toolbar badge text: a Work IQ chat adds "W", dropping the dot if it needs the room (62SW). */
-  function badgeText(badge, workIQ = false) {
-    if (!workIQ) return badge;
-    return badge.length < 4 ? `${badge}W` : `${badge.replace(".", "")}W`.slice(0, 4);
-  }
-
   function parseRecords(data) {
     if (typeof data !== "string") return [];
     return data.split(RS).flatMap(part => {
@@ -219,7 +213,7 @@
     });
   }
 
-  globalThis.M365ExtenderCore = Object.freeze({ MODELS, DEFAULT_TONE, BUILD, newest, modelFor, badgeText, connectionInfo, safeScenario,
+  globalThis.M365ExtenderCore = Object.freeze({ MODELS, DEFAULT_TONE, BUILD, newest, modelFor, connectionInfo, safeScenario,
     safeConversationId, conversationFromPath, allowanceLevel, lowestAllowance,
     isChat, parseRecords, rewrite, parseMetering, allowanceFor, allowanceAt, meteringTimes, readMetadata, count, parseExpiry, conversationView,
     allowedOrigins: Object.freeze(allowedOrigins), allowedResults: Object.freeze([...allowedResults, "Other"]) });

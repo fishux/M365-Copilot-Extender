@@ -53,11 +53,6 @@ test('Work IQ requests send the model\'s own tone and are reported as Work IQ', 
   }
 });
 
-test('badge text adds W for Work IQ, dropping the dot only when four characters are taken', () => {
-  assert.deepEqual(['6.2', '6.2S', '6.1S', 'A'].map(badge => core.badgeText(badge, true)), ['6.2W', '62SW', '61SW', 'AW']);
-  assert.equal(core.badgeText('6.2S', false), '6.2S');
-});
-
 test('each budgeted model reads only its own Daily and Weekly keys', () => {
   // A premium paid-scenario map: separate GPT-6.2 and GPT-6.1 Sol budgets beside …Word keys.
   const paid = meter({ GPT61SolQueryDaily: 38, GPT61SolQueryWeekly: 73, GPT61SolQueryDailyWord: 40,

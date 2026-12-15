@@ -52,8 +52,8 @@
     const known = core.modelFor(tone) || DEFAULT_MODEL;
     const model = { badge: shown(badge, 4) ?? known.badge, label: shown(label, 40) ?? known.label };
     const left = remaining === null ? "" : ` · ${remaining} message${remaining === 1 ? "" : "s"} left`;
-    // A Work IQ chat adds "W" to the badge: "6.2W", or "62SW" where the dot has to go.
-    return { text: core.badgeText(model.badge, workIQ), level: core.allowanceLevel(remaining),
+    // The badge and icon show the model only, so they never get cramped; Work IQ is in the tooltip.
+    return { text: model.badge, level: core.allowanceLevel(remaining),
       title: `${TITLE} — ${model.label}${workIQ ? " · Work IQ" : ""}${left}` };
   }
   /** Shown when no Copilot tab has reported: globally, and on a tab that navigates. */
