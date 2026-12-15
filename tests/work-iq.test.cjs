@@ -63,7 +63,7 @@ test('Work IQ is turned off in a new chat, and flipping Copilot\'s switch back o
   assert.equal(fake.toggle.attrs['aria-checked'], 'true');
 });
 
-test('Work IQ picked in the popup turns the switch on, follows the model, and is sent', async () => {
+test('Work IQ picked in the popup turns the switch on, stays on across models that have it, and is sent', async () => {
   const store = createStore(), env = environment(store), fake = fakePage(false);
   const content = env.addContent(fake.page); await flush(); env.timeout(0);
   env.timeout(350); assert.equal(fake.toggle.clicks, 0);
@@ -74,9 +74,11 @@ test('Work IQ picked in the popup turns the switch on, follows the model, and is
   assert.equal(fake.toggle.attrs['aria-checked'], 'true');
   assert.equal(content.snapshot().observed.workIQ, true);
   assert.deepEqual([lastBadge(store).tone, lastBadge(store).workIQ], ['Gpt_62_Sol_Reasoning', true]);
-  // GPT-6.1 Sol has no Work IQ version, so picking it turns Work IQ off again.
   content.send({ type: 'M365_EXTENDER_NEW_CHAT_TONE', tone: 'Gpt_61_Sol_Reasoning', workIQ: true });
-  assert.equal(content.snapshot().newChat.workIQ, false);
+  assert.equal(content.snapshot().newChat.workIQ, true);
+  assert.equal(lastBadge(store).tone, 'Gpt_61_Sol_Reasoning');
+  // Turning it off in the popup turns the switch off.
+  content.send({ type: 'M365_EXTENDER_NEW_CHAT_TONE', tone: 'Gpt_61_Sol_Reasoning', workIQ: false });
   env.timeout(350); env.timeout(100);
   assert.equal(fake.toggle.attrs['aria-checked'], 'false');
   // Back to GPT-6.2 with Work IQ, then sent: the turn carries its own tone, and no warning shows.

@@ -116,7 +116,7 @@ test('a reply\'s readings stay until valid replacements arrive, and a send on a 
   assert.deepEqual(Object.keys(env.store.data), []);
 });
 
-test('a Work IQ chat sends its model\'s own tone, sends a model without Work IQ as the default, and remembers Work IQ', async () => {
+test('a Work IQ chat sends its model\'s own tone and remembers Work IQ', async () => {
   const B = '22222222-bbbb-4bbb-8bbb-222222222222';
   const work = id => `wss://substrate.office.com/m365Copilot/Chathub/PRIVATE_ACCOUNT?access_token=PRIVATE_TOKEN&agent=work&scenario=officeweb&ConversationId=${id}`;
   const store = createStore({ conversationTones: { [keyOf(A)]: { tone: 'Gpt_62_Sol_Reasoning', at: 1 }, [keyOf(B)]: { tone: 'Gpt_61_Sol_Reasoning', at: 1 } } });
@@ -128,11 +128,10 @@ test('a Work IQ chat sends its model\'s own tone, sends a model without Work IQ 
   const tab = store.tabMessages.at(-1); assert.equal(tab.tone, 'Gpt_62_Sol_Reasoning'); assert.equal(tab.badge, '6.2S'); assert.equal(tab.workIQ, true);
   env.timeout(250);
   assert.equal(store.data.conversationReadings[keyOf(A)].workIQ, true);
-  // GPT-6.1 Sol has no Work IQ version: the default goes out, and the badge says so.
   env.location.pathname = `/chat/conversation/${B}`;
   const other = new env.main.WebSocket(work(B)); other.send(chat()); await flush();
-  assert.equal(toneSent(other), 'Gpt_62_Chat');
-  assert.equal(store.tabMessages.at(-1).tone, 'Gpt_62_Chat');
+  assert.equal(toneSent(other), 'Gpt_61_Sol_Reasoning');
+  assert.equal(store.tabMessages.at(-1).tone, 'Gpt_61_Sol_Reasoning');
   // A new chat opened with Work IQ off is not Work IQ.
   env.location.pathname = '/chat';
   new env.main.WebSocket(at('33333333-cccc-4ccc-8ccc-333333333333')); await flush();

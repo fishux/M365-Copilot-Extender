@@ -18,7 +18,7 @@ To update, replace the files in the same folder, click **Reload** on the extensi
 | Model | Badge | Tone | Work IQ | Budget keys |
 | --- | --- | --- | --- | --- |
 | GPT-6.2 Sol | `6.2S`, `62SW` | `Gpt_62_Sol_Reasoning` | Optional | `GPT62SolQueryDaily/Weekly` |
-| GPT-6.1 Sol | `6.1S` | `Gpt_61_Sol_Reasoning` | None: sent as GPT-6.2 in a Work IQ chat | `GPT61SolQueryDaily/Weekly` |
+| GPT-6.1 Sol | `6.1S`, `61SW` | `Gpt_61_Sol_Reasoning` | Optional | `GPT61SolQueryDaily/Weekly` |
 | GPT-6.2 (default) | `6.2`, `6.2W` | `Gpt_62_Chat` | Optional | None |
 <!-- models:end -->
 

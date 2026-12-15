@@ -1,4 +1,4 @@
-M365 Copilot Extender v0.7.0
+M365 Copilot Extender v0.7.1
 
 1. Extract this ZIP to a permanent folder.
 2. In Chrome, open chrome://extensions and turn on Developer mode.

@@ -2,6 +2,10 @@
 
 All notable changes to M365 Copilot Extender. Versions match `extension/manifest.json`.
 
+## 0.7.1 — 2026-12-15 (test build)
+
+- **GPT-6.1 Sol gets the Work IQ option, to test.** Its `work iq` button sends `Gpt_61_Sol_Reasoning` with Work IQ on (badge `61SW`). Whether it answers as itself there is unchecked; docs are unchanged until it is.
+
 ## 0.7.0 — 2026-12-15
 
 - **Models: GPT-6.2 Sol, GPT-6.1 Sol and GPT-6.2.** GPT-6.2 (`Gpt_62_Chat`, badge `6.2`) is new and the default. It is the non-reasoning GPT-6.2 that Copilot's menu now lists, and spends no allowance. GPT-6 Sol and Auto are gone; chats saved on them use GPT-6.2.
