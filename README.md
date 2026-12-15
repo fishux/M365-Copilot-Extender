@@ -22,12 +22,23 @@ To update, replace the files in the same folder, click **Reload** on the extensi
 | GPT-6.2 (default) | `6.2` | `Gpt_62_Chat` | None |
 <!-- models:end -->
 
-To add or remove a model, edit [`src/models.json`](src/models.json) (exactly one entry has `"default": true`; badges are distinct and at most 4 characters) and run `npm run build`. Every model is offered with Work IQ, so check a new one answers as itself there first. Chats saved on a removed model, such as GPT-6 Sol or Auto, use the default, and the extension clears them from storage when it is installed or updated.
+To add or remove a model, edit [`src/models.json`](src/models.json) (exactly one entry has `"default": true`; badges are distinct and at most 4 characters) and run `npm run build`. Every model is offered with Work IQ, so check a new one answers as itself there first: the [model probe](#model-probe) captures what's needed. Chats saved on a removed model, such as GPT-6 Sol or Auto, use the default, and the extension clears them from storage when it is installed or updated.
 
 - **Choosing a model.** Click a row in the popup to switch the chat you're viewing, including a new chat before its first message. Clicking the default returns the chat to it. Copilot's own model menu is ignored: whatever it shows, the popup's model is sent.
 - **What changes.** Only `arguments[0].tone` on Chathub chat requests, plus Copilot's Work IQ switch in a new chat. Every other field, the paid/included scenario and Work IQ's agent are left alone. Microsoft controls final routing, so the requested tone and the reply's `contentOrigin` don't prove which model answered.
 - **Work IQ.** Work IQ attaches Copilot's agent that searches your work content (OneDrive, SharePoint, Outlook, Teams). The model's own tone is still sent, and all three models answer as themselves with Work IQ on (checked 15 Dec 2026). The `work iq` button on a model's row picks that model with Work IQ for a new chat; clicking it again turns Work IQ off. Changing the model keeps Work IQ as chosen. The toolbar badge and icon show only the model; whether a chat uses Work IQ shows in the icon's tooltip, in the popup (a `[work iq]` tag and the pressed button) and on Copilot's page.
 - **The popup decides Work IQ.** Copilot starts new chats with Work IQ on, and there is no URL or per-user setting to change that (only tenant policies). So the extension sets Copilot's switch in each new, empty chat to the popup's choice (off unless chosen), and flips it back if it's changed in Copilot, up to four clicks per new chat. With no popup choice it waits while the composer holds text. Work IQ is fixed once a chat is sent: a chat keeps the Work IQ it started with, across reloads and tabs, and the buttons are greyed out; its model can still be changed. If a new chat goes out with other Work IQ than chosen, the popup says so.
+
+## Model probe
+
+When Copilot adds a model, the probe in [`extension/model-probe`](extension/model-probe/README.md) captures what's needed to add it: its tone, menu name, whether it answers as itself with Work IQ, its allowance keys and any refusal code. It ends with a suggested `src/models.json` entry. It's a DevTools snippet the extension never loads, and nothing leaves the page.
+
+1. Save `model-probe.js` as a DevTools snippet (Sources → Snippets), once.
+2. Turn the extension off (it would replace the model sent), reload Copilot and run the snippet.
+3. Send the prompt it prints to the new model in a new chat with Work IQ off, then again in a new chat with Work IQ on.
+4. Run `probe.report()`, then `copy(probe.json())` to copy the full report. Turn the extension back on.
+
+See the [probe's README](extension/model-probe/README.md) for reading the report and the update steps.
 
 ## Usage allowances
 

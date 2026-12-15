@@ -2,6 +2,10 @@
 
 All notable changes to M365 Copilot Extender. Versions match `extension/manifest.json`.
 
+## 0.8.2 — 2026-12-15
+
+- **Model probe** in the new `model-probe` folder: a DevTools snippet that records a new Copilot model's tone, menu name, Work IQ behaviour, allowance keys and refusal codes, and suggests its `src/models.json` entry. The extension never loads it; behaviour is unchanged. See the README's Model probe section.
+
 ## 0.8.1 — 2026-12-15
 
 0.7.0, 0.7.1 and 0.8.0 were test builds of this release.
