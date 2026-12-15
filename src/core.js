@@ -12,19 +12,10 @@
   const BUILD = typeof globalThis.M365ExtenderBuild === "string" ? globalThis.M365ExtenderBuild : "source";
   // Saved per-chat selections and readings beyond this many (oldest first) are dropped.
   const MAX_SAVED_CONVERSATIONS = 2000;
-  // Tones match case-insensitively: Copilot's web client sends "Magic" while
-  // other clients send "magic", and both are accepted by the service.
+  // Tones match case-insensitively: Copilot's clients don't always agree on
+  // casing (Auto is "Magic" or "magic"), and the service accepts any.
   /** @param {unknown} tone @returns {Model | undefined} */
   const modelFor = tone => typeof tone === "string" ? MODELS.find(model => model.tone.toLowerCase() === tone.toLowerCase()) : undefined;
-  /**
-   * The model Copilot's own menu asked for: its tone, or a Work IQ tone such as
-   * Gpt_6_Sol_Chat, which the menu sends for GPT-6 Sol.
-   * @param {unknown} tone @returns {Model | undefined}
-   */
-  const nativeModelFor = tone => modelFor(tone) || (typeof tone === "string"
-    ? MODELS.find(model => model.workIQTone?.toLowerCase() === tone.toLowerCase()) : undefined);
-  // A tone as Copilot's menu sent it, kept only to notice the menu changing.
-  const safeMenuTone = value => typeof value === "string" && /^[A-Za-z0-9_]{1,64}$/.test(value) ? value.toLowerCase() : null;
   const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
   const count = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
   // Work IQ connections carry the plain "officeweb" scenario instead of a paid/included one.
@@ -105,20 +96,6 @@
   // With Work IQ on, Copilot attaches its built-in agent to every chat request.
   const usesWorkIQ = request => Array.isArray(request?.gpts) && request.gpts.some(gpt => gpt?.id === "bizchat-as-gpt-scenario");
 
-  /**
-   * The model a request actually uses and the tone sent for it. The Work IQ
-   * agent ignores the *_Reasoning tones and falls back to GPT-5, so Work IQ
-   * requests send the model's workIQTone; a model without one uses the default.
-   * @returns {{ model: Model, tone: string } | null}
-   */
-  function requestFor(tone, workIQ = false) {
-    const model = modelFor(tone);
-    if (!model) return null;
-    if (!workIQ) return { model, tone: model.tone };
-    const used = model.workIQTone ? model : DEFAULT_MODEL;
-    return used.workIQTone ? { model: used, tone: used.workIQTone } : null;
-  }
-
   function parseRecords(data) {
     if (typeof data !== "string") return [];
     return data.split(RS).flatMap(part => {
@@ -127,9 +104,10 @@
     });
   }
 
-  // Sets the tone of every chat record. `tone` may be a function of the tone
-  // Copilot's menu put in the record. Returns the models applied, the number of
-  // chat records seen and whether any was a Work IQ request.
+  // Sets the tone of every chat record, whatever Copilot's own menu put there.
+  // Every model works with Work IQ, so the same tone goes out either way.
+  // Returns the models applied, the number of chat records seen and whether any
+  // was a Work IQ request.
   function rewrite(data, tone, workIQ = false) {
     const tones = [];
     let chats = 0, work = false;
@@ -139,15 +117,14 @@
         const frame = JSON.parse(part);
         if (!isChat(frame)) return part;
         chats++;
-        const isWorkIQ = workIQ || usesWorkIQ(frame.arguments[0]);
-        work ||= isWorkIQ;
+        work ||= workIQ || usesWorkIQ(frame.arguments[0]);
+        const model = modelFor(tone);
+        if (!model) return part;
+        tones.push(model.tone);
         const current = frame.arguments[0].tone;
-        const request = requestFor(typeof tone === "function" ? tone(current) : tone, isWorkIQ);
-        if (!request) return part;
-        tones.push(request.model.tone);
         // Leave an equivalent tone byte-identical, whatever its casing.
-        if (typeof current === "string" && current.toLowerCase() === request.tone.toLowerCase()) return part;
-        frame.arguments[0].tone = request.tone;
+        if (typeof current === "string" && current.toLowerCase() === model.tone.toLowerCase()) return part;
+        frame.arguments[0].tone = model.tone;
         return JSON.stringify(frame);
       } catch { return part; }
     });
@@ -236,8 +213,8 @@
     });
   }
 
-  globalThis.M365ExtenderCore = Object.freeze({ MODELS, DEFAULT_TONE, BUILD, newest, modelFor, nativeModelFor, safeMenuTone, connectionInfo, safeScenario,
+  globalThis.M365ExtenderCore = Object.freeze({ MODELS, DEFAULT_TONE, BUILD, newest, modelFor, connectionInfo, safeScenario,
     safeConversationId, conversationFromPath, allowanceLevel, lowestAllowance,
-    isChat, requestFor, parseRecords, rewrite, parseMetering, allowanceFor, allowanceAt, meteringTimes, readMetadata, count, parseExpiry, conversationView,
+    isChat, parseRecords, rewrite, parseMetering, allowanceFor, allowanceAt, meteringTimes, readMetadata, count, parseExpiry, conversationView,
     allowedOrigins: Object.freeze(allowedOrigins), allowedResults: Object.freeze([...allowedResults, "Other"]) });
 })();

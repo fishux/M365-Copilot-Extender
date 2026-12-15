@@ -1,6 +1,7 @@
 // @ts-check
-/* Background service worker: toolbar badge, title and icon colour only.
-   It makes no network requests and reads no page content. */
+/* Background service worker: toolbar badge, title and icon colour, and
+   clearing settings older versions left behind. It makes no network requests
+   and reads no page content. */
 (() => {
   "use strict";
   const core = globalThis.M365ExtenderCore;
@@ -51,8 +52,8 @@
     const known = core.modelFor(tone) || DEFAULT_MODEL;
     const model = { badge: shown(badge, 4) ?? known.badge, label: shown(label, 40) ?? known.label };
     const left = remaining === null ? "" : ` · ${remaining} message${remaining === 1 ? "" : "s"} left`;
-    // A Work IQ chat adds "W" to the badge, e.g. "6SW".
-    return { text: model.badge + (workIQ ? "W" : ""), level: core.allowanceLevel(remaining),
+    // The badge and icon show the model only, so they never get cramped; Work IQ is in the tooltip.
+    return { text: model.badge, level: core.allowanceLevel(remaining),
       title: `${TITLE} — ${model.label}${workIQ ? " · Work IQ" : ""}${left}` };
   }
   /** Shown when no Copilot tab has reported: globally, and on a tab that navigates. */
@@ -84,6 +85,21 @@
     // Leaving Copilot (or reloading) returns the tab to the default badge.
     if (info.status === "loading") apply({ ...DEFAULT_VIEW, text: null }, tabId).catch(() => { /* Tab closed. */ });
   });
+  // Settings older versions saved and nothing reads any more: the saved default
+  // and in-page switch (before 0.3), and the Work IQ checkbox (0.5.0).
+  const LEGACY_KEYS = ["selectedTone", "inPageEnabled", "workIQOff"];
+  /**
+   * On every install or update, drop those, and chats saved on a model that is no
+   * longer offered (such as GPT-6 Sol or Auto): they already use the default.
+   */
+  async function clearLegacy() {
+    const { conversationTones } = await chrome.storage.local.get("conversationTones");
+    const saved = conversationTones && typeof conversationTones === "object" ? conversationTones : {};
+    const kept = Object.fromEntries(Object.entries(saved).filter(([, entry]) => core.modelFor(entry?.tone)));
+    await chrome.storage.local.remove(LEGACY_KEYS);
+    if (Object.keys(kept).length !== Object.keys(saved).length) await chrome.storage.local.set({ conversationTones: kept });
+  }
+  chrome.runtime.onInstalled?.addListener(() => { clearLegacy().catch(() => { /* Left as is; nothing reads it. */ }); });
   // The default model is fixed in models.json; per-chat selections arrive from tabs.
   Promise.all([apply(DEFAULT_VIEW), chrome.action.setBadgeTextColor({ color: "#ffffff" })]).catch(() => {});
 })();

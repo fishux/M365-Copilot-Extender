@@ -6,7 +6,7 @@
   const state = { tone: core.DEFAULT_TONE, loaded: false, saving: false,
     connected: false, hookReady: false, error: "", observed: {},
     /** @type {{ key: string } | null} */ conversation: null,
-    /** An unsent new chat; its model is chosen before it has a conversation. @type {{ tone: string | null } | null} */ newChat: null,
+    /** An unsent new chat; its model and Work IQ are chosen before it has a conversation. @type {{ tone: string | null, workIQ: boolean } | null} */ newChat: null,
     /** @type {string | null} */ conversationTone: null,
     /** Copilot's Work IQ switch as the tab last read it, or null if not found. @type {"on" | "off" | null} */ workIQSwitch: null,
     /** Set when the toolbar worker or the Copilot tab runs another build than this popup. */ outdated: "" };
@@ -22,7 +22,8 @@
   /** @type {number | undefined} */
   let activeTabId;
   const panel = globalThis.M365ExtenderPanel.mount(/** @type {HTMLElement} */ (document.getElementById("panel")), {
-    onConversationSelect: tone => saveConversation(tone)
+    onConversationSelect: tone => saveConversation(tone),
+    onWorkIQToggle: tone => toggleWorkIQ(tone)
   });
   const render = () => panel.update(state);
   /** Run one change with the rows locked, showing `failure` if it throws. */
@@ -38,7 +39,8 @@
    */
   function saveConversation(tone) {
     const key = state.conversation?.key;
-    if (!key) return state.newChat ? chooseForNewChat(tone) : undefined;
+    // A new chat keeps its Work IQ choice when its model changes.
+    if (!key) return state.newChat ? chooseForNewChat(tone, state.newChat.workIQ) : undefined;
     const model = core.modelFor(tone);
     const next = { ...conversationTones };
     if (model && model.tone !== core.DEFAULT_TONE) next[key] = { tone: model.tone, at: Date.now() };
@@ -46,11 +48,25 @@
     const patch = { conversationTones: core.newest(next) };
     return change(async () => { await chrome.storage.local.set(patch); applySettings(patch); }, "Could not save changes. Please try again.");
   }
-  /** A new chat has no conversation yet; its tab holds the choice until the first message. @param {string | null} tone */
-  function chooseForNewChat(tone) {
+  /**
+   * Work IQ is chosen with a new chat's model: the toggle on a model's row picks
+   * that model with Work IQ, or turns Work IQ off if it is already on. A chat with
+   * messages keeps the Work IQ it was sent with.
+   * @param {string} tone
+   */
+  function toggleWorkIQ(tone) {
+    if (state.conversation || !state.newChat) return undefined;
+    const on = state.newChat.workIQ && (state.newChat.tone || core.DEFAULT_TONE) === tone;
+    return chooseForNewChat(tone, !on);
+  }
+  /**
+   * A new chat has no conversation yet; its tab holds the choice until the first message.
+   * @param {string | null} tone @param {boolean} workIQ
+   */
+  function chooseForNewChat(tone, workIQ) {
     return change(async () => {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      const reply = await chrome.tabs.sendMessage(/** @type {number} */ (tab.id), { type: "M365_EXTENDER_NEW_CHAT_TONE", tone });
+      const reply = await chrome.tabs.sendMessage(/** @type {number} */ (tab.id), { type: "M365_EXTENDER_NEW_CHAT_TONE", tone, workIQ });
       if (!reply?.ok) throw new Error("rejected");
       await readTab();
     }, "Could not change the model. Reload Copilot and try again.");
@@ -121,7 +137,8 @@
       state.connected = true; state.hookReady = snapshot.hookReady;
       tabObserved = snapshot.observed || {};
       state.conversation = typeof snapshot.conversation?.key === "string" ? { key: snapshot.conversation.key } : null;
-      state.newChat = snapshot.newChat && typeof snapshot.newChat === "object" ? { tone: typeof snapshot.newChat.tone === "string" ? snapshot.newChat.tone : null } : null;
+      state.newChat = snapshot.newChat && typeof snapshot.newChat === "object"
+        ? { tone: typeof snapshot.newChat.tone === "string" ? snapshot.newChat.tone : null, workIQ: snapshot.newChat.workIQ === true } : null;
       builds.tab = typeof snapshot.build === "string" ? snapshot.build : null;
       state.workIQSwitch = snapshot.workIQSwitch === "on" || snapshot.workIQSwitch === "off" ? snapshot.workIQSwitch : null;
     } catch { state.connected = false; state.hookReady = false; tabObserved = {}; state.conversation = null; state.newChat = null; state.workIQSwitch = null; delete builds.tab; }

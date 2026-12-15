@@ -18,14 +18,13 @@ const models = JSON.parse(read('models.json'));
 if (!Array.isArray(models) || models.length === 0) throw new Error('src/models.json must list at least one model');
 for (const model of models) {
   const bad = ['tone', 'label', 'badge'].find(field => typeof model[field] !== 'string')
-    ?? ['workIQTone', 'budgetPrefix'].find(field => model[field] !== null && typeof model[field] !== 'string');
+    ?? (model.budgetPrefix !== null && typeof model.budgetPrefix !== 'string' ? 'budgetPrefix' : undefined);
   if (bad) throw new Error(`models.json: ${model.tone || '?'} has an invalid "${bad}"`);
   if (model.badge.length > 4) throw new Error(`models.json: ${model.tone} badge must be at most 4 characters`);
 }
 if (new Set(models.map(model => model.tone.toLowerCase())).size !== models.length) throw new Error('models.json: duplicate tone');
+if (new Set(models.map(model => model.badge)).size !== models.length) throw new Error('models.json: two models share a badge');
 if (models.filter(model => model.default === true).length !== 1) throw new Error('models.json: exactly one model needs "default": true');
-// Work IQ requests for models without a Work IQ tone fall back to the default's.
-if (!models.find(model => model.default).workIQTone) throw new Error('models.json: the default model needs a workIQTone');
 
 const entries = { 'page-hook.js': [], 'content.js': [], 'popup.js': ['popup-ui.js'], 'background.js': [] };
 const bodies = Object.fromEntries(Object.entries(entries).map(([name, extras]) =>
@@ -47,10 +46,8 @@ function replaceBlock(file, marker, content) {
   if (!pattern.test(source)) throw new Error(`${file} is missing its ${marker} markers`);
   return source.replace(pattern, (_, start, end) => start + content + end);
 }
-const defaultModel = models.find(model => model.default);
-outputs['README.md'] = replaceBlock('README.md', 'models', table(['Model', 'Badge', 'Tone', 'Work IQ tone', 'Budget keys'],
-  models.map(model => [model.default ? `${model.label} (default)` : model.label, `\`${model.badge}\``, code(model.tone),
-    model.workIQTone ? code(model.workIQTone) : `None: uses ${defaultModel.label}`, model.budgetPrefix ? `\`${model.budgetPrefix}Daily/Weekly\`` : 'None'])));
+outputs['README.md'] = replaceBlock('README.md', 'models', table(['Model', 'Badge', 'Tone', 'Budget keys'],
+  models.map(model => [model.default ? `${model.label} (default)` : model.label, `\`${model.badge}\``, code(model.tone), model.budgetPrefix ? `\`${model.budgetPrefix}Daily/Weekly\`` : 'None'])));
 
 for (const [file, generated] of Object.entries(outputs)) {
   const target = path.join(root, file);

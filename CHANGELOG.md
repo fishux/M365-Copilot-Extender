@@ -2,6 +2,17 @@
 
 All notable changes to M365 Copilot Extender. Versions match `extension/manifest.json`.
 
+## 0.8.1 — 2026-12-15
+
+0.7.0, 0.7.1 and 0.8.0 were test builds of this release.
+
+- **Models: GPT-6.2 Sol, GPT-6.1 Sol and GPT-6.2.** GPT-6.2 (`Gpt_62_Chat`, badge `6.2`) is new and the default. It is the non-reasoning GPT-6.2 that Copilot's menu now lists, and spends no allowance. GPT-6 Sol and Auto are gone; chats saved on them use GPT-6.2. Every model needs a Premium licence.
+- **Work IQ with every model, picked in the popup.** Each row has a `work iq` button that uses Work IQ in a new chat. All three models answer as themselves with Work IQ on, so their own tone is sent: Work IQ chats are no longer sent as GPT-6 Sol, and no model is greyed out or swapped in a Work IQ chat. Both Sol allowances are still shown and spent with Work IQ on.
+- **The popup overrides Copilot.** Copilot's own model menu is ignored, and Copilot's Work IQ switch is set to the popup's choice in each new chat (off unless chosen) and flipped back if it's changed there, up to four clicks per new chat. A chat sent with other Work IQ than chosen shows a warning. Before, the menu could switch the chat's model, and turning Work IQ on in Copilot stood.
+- **Old settings are cleared.** On install or update, the worker removes settings older versions left (the saved default, the in-page switch, 0.5.0's Work IQ checkbox) and chats saved on models no longer offered.
+- **The toolbar icon shows only the model.** The badge (`6.2S`, `6.1S`, `6.2`) and icon no longer mark Work IQ; the `W` made badges like `62SW` too cramped. Work IQ still shows in the icon's tooltip and in the popup. The allowance colours are unchanged.
+- Fixed: a switch that Copilot flipped back between two reads was no longer corrected.
+
 ## 0.5.1 — 2026-12-11
 
 - **Work IQ is off in new chats.** Copilot starts each new chat with Work IQ on, which limits the models it can use. The extension now turns the switch off once in each new, empty chat, and waits while the composer holds text. A chat with messages is never touched, so a chat sent with Work IQ keeps it for good, including after a reload. Turning Work IQ on yourself also leaves it on in further new chats in that tab until you reload. (0.5.0, a test build, made this an opt-in popup checkbox.)

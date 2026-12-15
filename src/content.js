@@ -14,6 +14,8 @@
     "conversation-unavailable": "This conversation’s model was not ready; the default model was used.",
     "binary-unsupported": "Copilot sent an unsupported frame; override was not applied.",
     "request-rejected": "Copilot rejected the request. Try a new conversation or another model.",
+    "work-iq-on": "Copilot's Work IQ switch couldn't be turned off, so this chat was sent with Work IQ.",
+    "work-iq-off": "Copilot's Work IQ switch couldn't be turned on, so this chat was sent without Work IQ.",
     "connection-closed": "Connection closed before the preference could be applied.",
     "send-failed": "Copilot could not send the pending message. Please retry."
   };
@@ -42,9 +44,10 @@
   let persistTimer = null;
   /** @type {string | null} */
   let activeSlot = null;
-  // A model chosen for a new chat before its first message. A new chat has no
-  // conversation yet, so the choice waits here and is saved once the chat is sent.
-  /** @type {{ tone: string | null } | null} */
+  // A model, and whether to use Work IQ, chosen for a new chat before its first
+  // message. A new chat has no conversation yet, so the choice waits here; the
+  // model is saved once the chat is sent, and Work IQ is set on Copilot's switch.
+  /** @type {{ tone: string | null, workIQ: boolean } | null} */
   let pendingChoice = null;
   /** Conversation IDs seen on connections while the page showed an unsent new chat. */
   const newChatIds = new Set();
@@ -133,10 +136,7 @@
     if (!key && !state.failed) return;
     const saved = key && state.conversationTones[key]?.tone;
     const chosen = pendingChoice && newChatIds.has(id) ? pendingChoice.tone : null;
-    // A new chat with no model picked in the popup takes the one picked in Copilot's own menu.
-    const menuDecides = newChatIds.has(id) && !saved && !pendingChoice;
-    const menuTone = slots.get(id)?.menuTone ?? (key ? state.readings[key]?.menuTone : undefined) ?? null;
-    post({ kind: "conversation", conversationId: id, tone: saved || chosen || null, menuDecides, menuTone });
+    post({ kind: "conversation", conversationId: id, tone: saved || chosen || null });
   }
 
   const answerAll = () => { for (const id of keys.keys()) answerHook(id); };
@@ -201,14 +201,13 @@
     // The newer of this tab's readings and the saved ones (possibly from another tab).
     const readings = saved && (saved.at || 0) >= (live?.at || 0) ? saved : live;
     const observed = { ...account, ...readings };
-    // Kept only to notice Copilot's menu changing; the popup has no use for it.
-    delete observed.at; delete observed.menuTone;
+    delete observed.at;
     const workIQ = workIQFor(name);
     if (workIQ === undefined) delete observed.workIQ; else observed.workIQ = workIQ;
     observed.warning = live?.warning || state.tabWarning;
     if (!observed.warning) delete observed.warning;
     return { build: core.BUILD, hookReady: state.hookReady, observed, conversation: key ? { key } : null,
-      newChat: name ? null : { tone: pendingChoice?.tone || null },
+      newChat: name ? null : { tone: pendingChoice?.tone || null, workIQ: wantsWorkIQ() },
       // Copilot's own Work IQ switch as last read from the page; null if it wasn't found.
       workIQSwitch: workIQSwitch.on === undefined ? null : workIQSwitch.on ? "on" : "off" };
   }
@@ -216,13 +215,12 @@
   // Keep the toolbar badge and icon in step with this tab.
   function publishTab(force = false) {
     const name = currentSlot();
-    // Show the model a request really uses: Work IQ may fall back to the default.
-    const chosen = effectiveTone(name);
+    // Work IQ goes to the toolbar's tooltip; the badge itself shows the model only.
     const workIQ = workIQFor(name) === true;
-    const tone = core.requestFor(chosen, workIQ)?.model.tone ?? chosen;
     // The badge text and name go too, so a worker still running an older model
     // list (Chrome keeps it until the extension is reloaded) shows them anyway.
-    const model = core.modelFor(tone) ?? core.modelFor(core.DEFAULT_TONE);
+    const model = core.modelFor(effectiveTone(name)) ?? core.modelFor(core.DEFAULT_TONE);
+    const tone = model?.tone ?? core.DEFAULT_TONE;
     const message = { type: "M365_EXTENDER_TAB", tone, badge: model?.badge, label: model?.label,
       remaining: core.lowestAllowance(tone, account.metering), workIQ };
     notifyPopup();
@@ -246,28 +244,28 @@
   }
 
   /*
-   * Copilot's own Work IQ switch. Copilot only opens a chat's connection (with
-   * agent=work or agent=web) some time after the switch flips, so reading the
-   * switch itself lets the popup and badge follow it at once. It is matched by
-   * its accessible name, never by Copilot's generated class names. Copilot
-   * starts new chats with Work IQ on, so the extension clicks it off once per
-   * new chat, until the user turns it on themselves on that page.
+   * Copilot's own Work IQ switch. The extension decides Work IQ: an unsent new
+   * chat's switch is set to the popup's choice (off unless Work IQ was picked
+   * there), and flipping it in Copilot is undone. Copilot only opens a chat's
+   * connection (with agent=work or agent=web) some time after the switch flips,
+   * so reading the switch itself lets the popup and tooltip follow it at once. It
+   * is matched by its accessible name, never by Copilot's generated class names.
    */
   const SWITCH_CANDIDATES = '[role="switch"], [role="menuitemcheckbox"], [role="checkbox"], input[type="checkbox"], button[aria-pressed]';
   const WORK_IQ_NAME = /\bwork\s*iq\b/i;
   /** @type {{ element: any, on: boolean | undefined }} */
   const workIQSwitch = { element: null, on: undefined };
-  // Set when the user flips the switch on this page: their choice then stands.
-  let userTouchedSwitch = false;
-  // Whether this new chat's switch may still be turned off, and
-  // how many times it has on this page (a cap, in case Copilot keeps restoring it).
-  let autoOffArmed = true, autoOffCount = 0;
-  const MAX_AUTO_OFF = 3;
+  // Clicks made on this new chat's switch: a cap, in case Copilot keeps restoring it.
+  let switchClicks = 0;
+  const MAX_SWITCH_CLICKS = 4;
   /** @type {ReturnType<typeof setTimeout> | null} */
-  let autoOffTimer = null;
+  let syncTimer = null;
   /** @type {ReturnType<typeof setTimeout> | null} */
   let scanTimer = null;
   const page = () => /** @type {any} */ (globalThis).document;
+
+  /** Whether the unsent new chat should use Work IQ: only if picked in the popup. */
+  const wantsWorkIQ = () => pendingChoice?.workIQ === true;
 
   /** @param {any} element */
   function accessibleName(element) {
@@ -302,10 +300,11 @@
     const element = findSwitch();
     workIQSwitch.element = element;
     const on = element ? switchState(element) : undefined;
-    if (on === workIQSwitch.on) return;
+    // An unchanged reading may still need a click: the switch may have flipped and back between reads.
+    if (on === workIQSwitch.on) { if (!syncTimer) scheduleSync(); return; }
     workIQSwitch.on = on;
     publishTab();
-    if (on) scheduleAutoOff(); else if (autoOffTimer) { clearTimeout(autoOffTimer); autoOffTimer = null; }
+    scheduleSync();
   }
   const scheduleRead = (delay = 100) => { scanTimer ??= setTimeout(readSwitch, delay); };
 
@@ -318,17 +317,24 @@
     return false;
   }
 
-  /** Turn Work IQ off in an unsent new chat once its switch has settled. */
-  function scheduleAutoOff() {
-    if (userTouchedSwitch || !autoOffArmed || autoOffCount >= MAX_AUTO_OFF) return;
-    if (autoOffTimer) clearTimeout(autoOffTimer);
+  /**
+   * Set an unsent new chat's switch to the extension's choice once it has
+   * settled. A chat with messages is never touched: it keeps the Work IQ it was
+   * sent with. Without a popup choice the switch isn't clicked while the composer
+   * holds text, which Copilot may drop; a choice made in the popup is clicked anyway.
+   */
+  function scheduleSync() {
+    if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
+    if (workIQSwitch.on === undefined || workIQSwitch.on === wantsWorkIQ() || switchClicks >= MAX_SWITCH_CLICKS) return;
     // Copilot may restore the switch a moment after rendering it; wait for it to settle.
-    autoOffTimer = setTimeout(() => {
-      autoOffTimer = null;
+    syncTimer = setTimeout(() => {
+      syncTimer = null;
       const element = workIQSwitch.element;
-      if (userTouchedSwitch || !autoOffArmed || !element?.isConnected || switchState(element) !== true) return;
-      if (currentSlot() !== null || composerHasText()) return;
-      autoOffArmed = false; autoOffCount++;
+      if (!element?.isConnected || switchClicks >= MAX_SWITCH_CLICKS) return;
+      const on = switchState(element);
+      if (on === undefined || on === wantsWorkIQ()) return;
+      if (currentSlot() !== null || (!pendingChoice && composerHasText())) return;
+      switchClicks++;
       try { element.click(); } catch { /* Copilot's switch changed; leave it. */ }
       scheduleRead(); setTimeout(() => scheduleRead(), 600);
     }, 350);
@@ -344,16 +350,8 @@
       if (workIQSwitch.element?.isConnected && !records.some(record => record.type === "attributes")) return;
       scheduleRead();
     }).observe(doc.documentElement || doc, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-checked", "aria-pressed"] });
-    // A checkbox's checked property changes without a mutation, so clicks and
-    // keys re-read it too. A trusted click on the switch is the user's choice.
-    const onInput = (/** @type {any} */ event) => {
-      const element = findSwitch();
-      if (event.isTrusted && element && (event.composedPath?.() || [event.target]).includes(element)) {
-        userTouchedSwitch = true;
-        if (autoOffTimer) { clearTimeout(autoOffTimer); autoOffTimer = null; }
-      }
-      scheduleRead(); setTimeout(() => scheduleRead(), 400);
-    };
+    // A checkbox's checked property changes without a mutation, so clicks and keys re-read it too.
+    const onInput = () => { scheduleRead(); setTimeout(() => scheduleRead(), 400); };
     doc.addEventListener("click", onInput, true);
     doc.addEventListener("change", onInput, true);
     scheduleRead(0);
@@ -381,6 +379,8 @@
       if (id) { if (keys.has(id)) answerHook(id); else ensureKey(id); }
     } else if (message.kind === "request" || (message.kind === "applied" && core.modelFor(message.tone))) {
       const name = slotName(message);
+      // A new chat's first send: did it go out with the Work IQ the extension chose?
+      const wanted = message.kind === "request" && newChatIds.has(name) ? wantsWorkIQ() : undefined;
       activeSlot = name;
       sentSlots.add(name);
       adoptPendingChoice(name);
@@ -389,20 +389,13 @@
       const workIQ = message.workIQ === true;
       if (message.kind === "applied") {
         observed.appliedTone = core.modelFor(message.tone)?.tone; observed.workIQ = workIQ;
-        const menuTone = core.safeMenuTone(message.menuTone);
-        if (menuTone) observed.menuTone = menuTone;
         touch(name);
       }
       else if (observed.workIQ !== workIQ) { observed.workIQ = workIQ; touch(name); }
       account.scenario = core.safeScenario(message.scenario);
-      if (state.loaded) delete observed.warning;
-    } else if (message.kind === "menu-choice") {
-      // Copilot's own model menu was used in this chat: its model is now the chat's,
-      // so the popup, badge and later turns follow it.
-      const id = core.safeConversationId(message.conversationId), model = core.modelFor(message.tone);
-      const key = id ? keys.get(id) : undefined;
-      if (!key || !model) return;
-      saveTone(key, model.tone);
+      // A request always comes before its "applied" message; only it clears the last warning.
+      if (message.kind === "request" && state.loaded) delete observed.warning;
+      if (wanted !== undefined && wanted !== workIQ) observed.warning = warnings[workIQ ? "work-iq-on" : "work-iq-off"];
     } else if (message.kind === "warning" && warnings[message.code]) {
       const name = slotName(message);
       if (pendingSendWarnings.has(message.code)) { activeSlot = name; sentSlots.add(name); }
@@ -470,8 +463,6 @@
       const applied = core.modelFor(entry.appliedTone);
       if (applied) reading.appliedTone = applied.tone;
       if (typeof entry.workIQ === "boolean") reading.workIQ = entry.workIQ;
-      const menuTone = core.safeMenuTone(entry.menuTone);
-      if (menuTone) reading.menuTone = menuTone;
       copyReply(entry, reading);
       valid[key] = reading;
     }
@@ -510,10 +501,13 @@
     }
     else if (message?.type === "M365_EXTENDER_NEW_CHAT_TONE") {
       // Only an unsent new chat can take a choice before it has a conversation.
-      const ok = currentSlot() === null && (message.tone === null || !!core.modelFor(message.tone));
+      const model = core.modelFor(message.tone);
+      const ok = currentSlot() === null && (message.tone === null || !!model);
       if (ok) {
-        pendingChoice = { tone: core.modelFor(message.tone)?.tone ?? null };
+        pendingChoice = { tone: model?.tone ?? null, workIQ: message.workIQ === true };
+        switchClicks = 0;
         for (const id of newChatIds) answerHook(id);
+        scheduleSync();
         publishTab();
       }
       respond({ ok });
@@ -527,8 +521,8 @@
   const abandonChoice = () => {
     const id = core.conversationFromPath(location.pathname);
     if (id && !newChatIds.has(id)) { pendingChoice = null; newChatIds.clear(); }
-    // Each new chat may have Work IQ turned off again, unless the user flipped it on this page.
-    if (!id) { autoOffArmed = true; scheduleRead(); if (workIQSwitch.on) scheduleAutoOff(); }
+    // Each new chat starts on the extension's choice again.
+    if (!id) { switchClicks = 0; scheduleRead(); scheduleSync(); }
     republish();
   };
   try { /** @type {any} */ (window).navigation?.addEventListener("currententrychange", abandonChoice); } catch { /* Older Chrome. */ }

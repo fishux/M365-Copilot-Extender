@@ -4,10 +4,10 @@
 
 - **`page-hook.js`** runs at `document_start` in the page's MAIN world. It proxies the `WebSocket` constructor and wraps `send` for `wss://substrate.office.com/m365Copilot/Chathub/…` sockets only. It splits SignalR JSON payloads on `\x1e` and rewrites `tone` on type `1`/`4` `chat` records. Native constants, `instanceof`, subclassing and errors are kept.
 - **`content.js`** runs in the ISOLATED world. It holds storage, hashes conversation IDs, answers the hook with each chat's model, validates readings from the page, and tells the worker what to show.
-- **`background.js`** only sets the per-tab badge, title and icon (recoloured with `OffscreenCanvas`). It also tells the popup its build id.
-- **`popup.js`** with `popup-ui.js` is the toolbar popup. It renders in a shadow root, re-reads the active tab whenever the tab reports a change (with a 1.5 s poll as a fallback), and is the only place a user choice is written.
+- **`background.js`** sets the per-tab badge, title and icon (recoloured with `OffscreenCanvas`) and tells the popup its build id. On each install or update it removes settings older versions left (`selectedTone`, `inPageEnabled`, `workIQOff`) and `conversationTones` entries on models no longer offered.
+- **`popup.js`** with `popup-ui.js` is the toolbar popup. It renders in a shadow root, re-reads the active tab whenever the tab reports a change (with a 1.5 s poll as a fallback), and is where every user choice is made.
 
-`scripts/build.cjs` validates `src/models.json` and combines `src/core.js` with each entry point into four self-contained scripts in `extension/`. All four carry one build id. It also writes the README's model table. `npm run check` fails on stale output, mismatched versions, or a changed manifest scope.
+`scripts/build.cjs` validates `src/models.json` (one default, distinct badges of at most four characters) and combines `src/core.js` with each entry point into four self-contained scripts in `extension/`. All four carry one build id. It also writes the README's model table. `npm run check` fails on stale output, mismatched versions, or a changed manifest scope.
 
 ## Choosing the model
 
@@ -15,13 +15,13 @@
 
 The hook holds a connection's first chat until the isolated script has sent the default and that chat's model. Later sends on the socket queue behind it. After 1.5 s it sends anyway: with Copilot's own tone if settings never arrived (`settings-unavailable`), or with the default if only the chat's answer is missing (`conversation-unavailable`). Closing the socket drops the queue.
 
-A model picked on an unsent new chat waits in the tab and is saved when the first message goes out.
+A model, and whether to use Work IQ, picked on an unsent new chat waits in the tab (`M365_EXTENDER_NEW_CHAT_TONE`). The model is saved when the first message goes out. Work IQ is never saved: a sent chat's Work IQ comes from its connection.
 
-**Copilot's menu.** The hook remembers the tone the menu put in each chat's last request. That memory is seeded from the saved `menuTone`, so it survives reloads. When the menu's tone changes to a known model, that model is sent and reported as `menu-choice`, and the isolated script saves it as if it came from the popup. An unchanged menu leaves the saved choice in charge, so the latest change wins. A new chat with no popup choice takes the menu's model unless it is `Magic`. GPT-6 Sol's menu tone is `Gpt_6_Sol_Chat`.
+**Copilot's menu** is overridden: whatever tone it put in a request, the chat's saved model, or the default, is sent.
 
-**Work IQ.** A chat is Work IQ when its connection has `agent=work` or a request carries the `bizchat-as-gpt-scenario` agent. Such requests send the model's `workIQTone`, or the default's when it has none. The hook reports the model actually sent, so the popup and badge show the fallback.
+**Work IQ.** A chat is Work IQ when its connection has `agent=work` or a request carries the `bizchat-as-gpt-scenario` agent. Every model works with Work IQ, so the model's own tone is sent either way; Work IQ is only reported, for the popup and the icon's tooltip.
 
-The isolated script also reads Copilot's own Work IQ switch: an element with a switch, checkbox or pressed role whose accessible name matches `Work IQ`. A `MutationObserver` (childList plus `aria-checked`/`aria-pressed`) and capture-phase `click`/`change` listeners re-read it, with reads coalesced to one per 100 ms. Once it is found, ordinary page updates cost one `isConnected` check. The switch decides Work IQ only for an unsent new chat, where Copilot's new connection may not exist yet; a sent chat keeps what its requests showed. Copilot starts new chats with Work IQ on, so a new chat whose switch is on gets one `click()` after 350 ms of stable state. It is skipped when the page shows a conversation (so a chat sent with Work IQ keeps it after a reload) or the composer holds text, and after a trusted user click on the switch for the rest of the page's life. Navigation to a new chat re-arms it, at most three times per page.
+The isolated script reads and sets Copilot's own Work IQ switch: an element with a switch, checkbox or pressed role whose accessible name matches `Work IQ`. A `MutationObserver` (childList plus `aria-checked`/`aria-pressed`) and capture-phase `click`/`change` listeners re-read it, with reads coalesced to one per 100 ms. Once it is found, ordinary page updates cost one `isConnected` check. The switch matters only for an unsent new chat, where Copilot's new connection may not exist yet; a sent chat keeps what its requests showed. When a new chat's switch differs from the popup's choice (off unless Work IQ was picked), it gets a `click()` after 350 ms of stable state, so a flip made in Copilot is undone. It is skipped when the page shows a conversation (so a chat sent with Work IQ keeps it after a reload), and, with no popup choice, while the composer holds text. Each new chat, and each popup choice, allows four clicks, in case Copilot keeps restoring the switch. If a new chat's first request still goes out with other Work IQ than chosen, the tab shows a warning.
 
 The tab nudges an open popup with a data-free `M365_EXTENDER_TAB_CHANGED` message (at most every 150 ms), and the popup re-reads that tab's snapshot. The 1.5 s poll remains as a fallback.
 
@@ -30,10 +30,10 @@ The tab nudges an open popup with a data-free `M365_EXTENDER_TAB_CHANGED` messag
 The hook reads type `2` final items and type `1` `update` arguments. It forwards only valid non-negative integer allowances, known result and origin values, message counts and a normalised expiry. Prompts, replies and URLs never cross the bridge.
 
 - **Allowances** are account-wide. Each new reading on the latest send is merged into `usage` (`metering`, `meteringAt` per key, `quotaAt` = newest), and every tab adopts a newer saved reading. A model's budget is its `budgetPrefix` plus exactly `Daily` or `Weekly`, ignoring case and underscores. Nothing is inferred from other keys.
-- **Per-chat readings** (applied model, Work IQ, result, origin, capacity, expiry, menu tone) live in a slot per conversation, or per socket when there is no ID. A slot accepts replies only after a chat was sent on it. Readings are saved to `conversationReadings` at most every 250 ms. The page's current conversation is the URL's ID, or the latest send until the URL catches up.
+- **Per-chat readings** (applied model, Work IQ, result, origin, capacity, expiry) live in a slot per conversation, or per socket when there is no ID. A slot accepts replies only after a chat was sent on it. Readings are saved to `conversationReadings` at most every 250 ms. The page's current conversation is the URL's ID, or the latest send until the URL catches up.
 - Both per-chat maps keep the 2,000 newest entries. Storage changes update every tab and the popup, and revision counters stop a slow first read from overwriting a newer change.
 
-The tab sends the worker `{ tone, badge, label, remaining, workIQ }`. Badge text and name come from the tab, so a worker still running an older model list shows them correctly. The popup compares the worker's and tab's build ids with its own and warns on a mismatch.
+The tab sends the worker `{ tone, badge, label, remaining, workIQ }`. Badge text and name come from the tab, so a worker still running an older model list shows them correctly. The badge and icon show only the model and its allowance level; Work IQ is added to the tooltip (`… — GPT-6.2 Sol · Work IQ · 30 messages left`). For an unsent new chat the tab reports Copilot's switch, so the tooltip follows it once it has flipped. The popup compares the worker's and tab's build ids with its own and warns on a mismatch.
 
 ## Limits and live checks
 
